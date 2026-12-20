@@ -2,7 +2,6 @@
 /build/
 /third_party/build/
 /third_party/install/
-/third_party/src/
 /log/
 
 # Generated files
@@ -22,3 +21,21 @@ __pycache__/
 .DS_Store
 *.swp
 *~
+
+# third_party/src source snapshots are tracked, but ignore VCS metadata, bulky docs/tests,
+# generated caches and heavy example assets that are not needed to build this project.
+third_party/src/**/.git/
+third_party/src/**/.git
+third_party/src/pinocchio/models/example-robot-data/
+third_party/src/assimp/test/
+third_party/src/boost_1_85_0/doc/
+third_party/src/boost_1_85_0/status/
+third_party/src/boost_1_85_0/bin.v2/
+third_party/src/boost_1_85_0/libs/*/doc/
+third_party/src/boost_1_85_0/libs/*/test/
+third_party/src/boost_1_85_0/libs/*/example/
+third_party/src/mujoco/doc/
+third_party/src/mujoco/test/
+third_party/src/mujoco/mjx/
+third_party/src/mujoco/python/
+third_party/src/mujoco/unity/

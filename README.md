@@ -19,7 +19,7 @@ legged_mujoco/
 │   └── build_thirdparty.sh       # source-build all third-party libs into third_party/install
 ├── third_party/
 │   ├── ocs2/                     # ROS-free OCS2 subset (incl. legged_robot, slp, python_interface, assets)
-│   ├── src/                      # vendored source snapshots: Eigen, Boost, urdfdom*, assimp, coal,
+│   ├── src/                      # vendored source snapshots (tracked): Eigen, Boost, urdfdom*, assimp, coal,
 │   │                             #   pinocchio, qpOASES, BLASFEO, HPIPM, GLFW, MuJoCo (+mujoco_deps)
 │   └── install/                  # workspace-local prefix with compiled libs/headers/CMake configs
 ├── src/
@@ -48,7 +48,8 @@ legged_mujoco/
 ```bash
 cd legged_mujoco
 
-# 0) After cloning from GitHub (third_party/src is not tracked): fetch pinned third-party sources
+# 0) Optional: pinned third_party/src source snapshots are tracked in the repo; only run fetch
+#    if you removed third_party/src or want to restore it
 bash scripts/fetch_thirdparty.sh
 
 # 1) (Once, or if third_party/install is empty) build all third-party libs from sourced snapshots
@@ -87,8 +88,8 @@ Maintenance helpers:
 * `bash scripts/clean_build_cache.sh` removes infrastructure build intermediates
   (`third_party/build`) and strips debug symbols from `third_party/install/lib`, while keeping
   the algorithm build cache (`build/src`, `build/apps`) for fast incremental rebuilds.
-* `bash scripts/fetch_thirdparty.sh` downloads the pinned third-party source snapshots
-  (`third_party/src` is excluded from git; see `.gitignore`).
+* `bash scripts/fetch_thirdparty.sh` restores the pinned third-party source snapshots
+  (`third_party/src` is tracked; only bulky `.git` metadata/docs/tests/example assets are excluded).
 
 `scripts/env.sh` can be appended to `~/.bashrc`:
 `echo 'source /path/to/legged_mujoco/scripts/env.sh' >> ~/.bashrc`

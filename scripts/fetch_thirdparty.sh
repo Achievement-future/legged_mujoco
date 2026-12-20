@@ -35,7 +35,10 @@ clone_tag console_bridge "https://github.com/ros/console_bridge.git" "1.0.2"
 clone_tag tinyxml2 "https://github.com/leethomason/tinyxml2.git" "9.0.0"
 clone_tag assimp "https://github.com/assimp/assimp.git" "v5.2.2"
 clone_tag coal "https://github.com/coal-library/coal.git" "v3.0.4" --recurse-submodules --shallow-submodules
-clone_tag pinocchio "https://github.com/stack-of-tasks/pinocchio.git" "v4.1.0" --recurse-submodules --shallow-submodules
+clone_tag pinocchio "https://github.com/stack-of-tasks/pinocchio.git" "v4.1.0"
+if [ -d "$SRC/pinocchio/.git" ] && [ ! -d "$SRC/pinocchio/cmake/base.cmake" ]; then
+  git -C "$SRC/pinocchio" submodule update --init --depth 1 cmake
+fi
 clone_tag glfw "https://github.com/glfw/glfw.git" "3.4"
 clone_tag mujoco "https://github.com/google-deepmind/mujoco.git" "4.2.0"
 clone_commit qpOASES "https://github.com/coin-or/qpOASES.git" "268b2f2659604df27c82aa6e32aeddb8c1d5cc7f"

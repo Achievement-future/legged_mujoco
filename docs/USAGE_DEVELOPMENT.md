@@ -63,7 +63,7 @@ legged_mujoco/
 
 ```bash
 cd legged_mujoco
-# 从 GitHub 克隆后 third_party/src 不在仓库中，先拉取固定版本源码
+# third_party/src 源码随仓库提供；仅当删除/缺失时执行 fetch 恢复
 bash scripts/fetch_thirdparty.sh
 # 从 third_party/src 源码编译安装到 third_party/install
 bash scripts/build_thirdparty.sh
