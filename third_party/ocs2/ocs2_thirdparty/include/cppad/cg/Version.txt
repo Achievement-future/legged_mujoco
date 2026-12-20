@@ -1,0 +1,4 @@
+CPPAD Codegen version:
+repository: https://github.com/joaoleal/CppADCodeGen
+tag: v2.5.0
+commit_hash: 656d23e3c06e0e3d573f02336eb457e1f30896f2

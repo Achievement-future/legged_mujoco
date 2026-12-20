@@ -1,0 +1,6 @@
+if(NOT DEFINED OCS2_CXX_FLAGS)
+  include("${CMAKE_CURRENT_LIST_DIR}/../third_party/ocs2/ocs2_core/cmake/ocs2_cxx_flags.cmake")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../third_party/ocs2/ocs2_pinocchio_interface/cmake/pinocchio_config.cmake")
+set(ocs2_centroidal_model_FOUND TRUE)
+set(ocs2_centroidal_model_TARGETS ocs2_centroidal_model)

@@ -1,0 +1,2 @@
+set(ocs2_robotic_tools_FOUND TRUE)
+set(ocs2_robotic_tools_TARGETS ocs2_robotic_tools)
