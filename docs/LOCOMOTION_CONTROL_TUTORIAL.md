@@ -13,21 +13,21 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ apps/你的应用.cpp        （薄壳：解析参数、实例化 sim + controller、主循环/记录） │
+│ apps/你的应用.cpp   （薄壳：解析参数、实例化 sim + controller、主循环/记录） │
 └───────────────▲───────────────────────────────┬──────────────────────┘
-                │ Observation                    │ ControlCommand
-                │ (关节q/dq, IMU, 接触, 时间)      │ (力矩 或 hybrid q/dq/kp/kd/ff)
+                │ Observation                   │ ControlCommand
+                │ (关节q/dq, IMU, 接触, 时间)     │ (力矩 或 hybrid q/dq/kp/kd/ff)
 ┌───────────────┴───────────────────────────────▼──────────────────────┐
-│ 你的运控算法层（src/...，不依赖 MuJoCo/ROS/GUI）                              │
-│  预处理/状态估计 → 参考轨迹/步态 → NMPC/OCP 或 WBC/策略 → 安全/限幅          │
-│  可复用：legged_interface(NMPC)、legged_wbc(WBC)、legged_estimation(KF)   │
+│ 你的运控算法层（src/...，不依赖 MuJoCo/ROS/GUI）                          │
+│  预处理/状态估计 → 参考轨迹/步态 → NMPC/OCP 或 WBC/策略 → 安全/限幅         │
+│  可复用：legged_interface(NMPC)、legged_wbc(WBC)、legged_estimation(KF) │
 └───────────────▲───────────────────────────────┬──────────────────────┘
-                │ read state/IMU/contact         │ set torque / step
+                │ read state/IMU/contact        │ set torque / step
 ┌───────────────┴───────────────────────────────▼──────────────────────┐
-│ 通用平台层（复用，不需要为算法修改）                                          │
-│   MujocoSim（物理状态读写/接触/力矩） + MujocoViewer（原生 simulate UI）      │
-│   config/assets/a1.urdf + a1.xml（机器人本体/惯量/关节限位/环境/传感器）      │
-│   config/a1/{task,reference,gait}.info（任务/步态/权重等参数）              │
+│ 通用平台层（复用，不需要为算法修改）                                       │
+│   MujocoSim（物理状态读写/接触/力矩） + MujocoViewer（原生 simulate UI）   │
+│   config/assets/a1.urdf + a1.xml（机器人本体/惯量/关节限位/环境/传感器）   │
+│   config/a1/{task,reference,gait}.info（任务/步态/权重等参数）           │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -439,4 +439,5 @@ for (int step=0; /*...*/; ++step) {
 | legged_control 原始参考 | 兄弟目录 `../legged_control/`（`legged_controllers/src/LeggedController.cpp` 等） |
 | OCS2 官方文档（在线） | <https://leggedrobotics.github.io/ocs2/>（Robotic Examples → Legged Robot） |
 | 求解器/优化基础专题与 demos | `docs/SOLVER_FOUNDATIONS.md`、`examples/solvers/demo_*.cpp` |
+| 标准化开发参考（run_sim 逐段讲解 + 开发 SOP + 示例） | `docs/STANDARD_DEV_GUIDE.md`、`apps/run_sim.cpp`、`apps/run_pd_stand.cpp`、`src/example_controller/` |
 | 本项目迁移/构建/用法 | `docs/MIGRATION.md`、`docs/USAGE_DEVELOPMENT.md`、`README.md` |

@@ -37,9 +37,11 @@ legged_mujoco/
 │   ├── legged_wbc/              # 原 legged_control/legged_wbc（Hierarchical/Weighted QP）
 │   ├── legged_estimation/       # StateEstimateBase / LinearKalmanFilter / FromGroundTruthEstimate
 │   ├── legged_controller/       # SafetyChecker / TargetTrajectoriesCommand / GaitReceiver
+│   ├── example_controller/      # 模块化开发模板（纯 Eigen 算法库，PD 站立控制器）
 │   └── sim/                     # MujocoSim（加载/状态/接触/力矩）+ MujocoViewer（原生 simulate UI 封装）
 ├── apps/
 │   ├── run_sim.cpp              # 独立 500Hz 控制循环 + 100Hz MPC 线程（主程序）
+│   ├── run_pd_stand.cpp         # 模块化示例 app（MuJoCo + example_controller）
 │   └── test_hoqp.cpp            # WBC HoQp 独立测试（无 gtest）
 ├── examples/solvers/            # Eigen/BLASFEO/HPIPM/qpOASES 可运行 demo（见 docs/SOLVER_FOUNDATIONS.md）
 ├── config/
@@ -52,6 +54,7 @@ legged_mujoco/
     ├── MIGRATION.md             # 迁移过程与第三方库源码化说明（必读）
     ├── LOCOMOTION_CONTROL_TUTORIAL.md  # 运动控制算法开发实践教程
     ├── SOLVER_FOUNDATIONS.md    # 求解器/优化计算基础专题 + demo 说明
+    ├── STANDARD_DEV_GUIDE.md    # run_sim.cpp 讲解 + 标准化模块化开发流程/工程示例
     └── USAGE_DEVELOPMENT.md     # 本文档
 ```
 
@@ -148,6 +151,9 @@ run_sim <steps> [gait] [vx] [vy] [wz] [gt] [view]
 
 ```bash
 source scripts/env.sh          # 每个新终端只需执行一次
+
+# 最小模块化示例（PD 站立 3 秒；加 view 打开原生窗口）
+./build/apps/run_pd_stand 1500
 
 # 站立 5 秒
 ./build/apps/run_sim 2500

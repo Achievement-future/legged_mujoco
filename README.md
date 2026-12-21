@@ -8,6 +8,7 @@ from vendored sources inside this workspace**.
 * 构建/运行/配置/继续开发指南：**[docs/USAGE_DEVELOPMENT.md](docs/USAGE_DEVELOPMENT.md)**
 * 运动控制算法开发实践教程（分层、third_party 取舍、源码导览、练习路线）：**[docs/LOCOMOTION_CONTROL_TUTORIAL.md](docs/LOCOMOTION_CONTROL_TUTORIAL.md)**
 * 求解器与优化计算基础专题（Eigen/BLASFEO/HPIPM/qpOASES + 可运行 demos）：**[docs/SOLVER_FOUNDATIONS.md](docs/SOLVER_FOUNDATIONS.md)**
+* 标准化开发参考（`run_sim.cpp` 逐段讲解 + 模块化开发 SOP + 工程示例）：**[docs/STANDARD_DEV_GUIDE.md](docs/STANDARD_DEV_GUIDE.md)**
 * `third_party` 库分层速查：**[third_party/README.md](third_party/README.md)**
 
 ```
@@ -30,6 +31,7 @@ legged_mujoco/
 │   └── sim/                      # MujocoSim wrapper
 ├── apps/
 │   ├── run_sim.cpp               # standalone 500 Hz control loop + 100 Hz MPC thread
+│   ├── run_pd_stand.cpp          # modular example app: MuJoCo + pure example_controller
 │   └── test_hoqp.cpp             # WBC hierarchical-QP test (gtest-free)
 ├── examples/
 │   └── solvers/                  # demo_{eigen,blasfeo,qpoases,hpipm_dense,hpipm_ocp,compare}.cpp
@@ -64,6 +66,7 @@ cmake --build build -j4
 source scripts/env.sh
 
 # 4) Run
+./build/apps/run_pd_stand 1500               # modular example: PD stand 3 s (add view for GUI)
 ./build/apps/run_sim 2500                   # stand 5 s
 ./build/apps/run_sim 1500 trot 0 0 0         # trot in place
 ./build/apps/run_sim 3000 trot 0.3 0 0       # forward 0.3 m/s
