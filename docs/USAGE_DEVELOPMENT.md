@@ -36,14 +36,15 @@ legged_mujoco/
 │   ├── legged_interface/        # 原 legged_control/legged_interface（OCP 建模）
 │   ├── legged_wbc/              # 原 legged_control/legged_wbc（Hierarchical/Weighted QP）
 │   ├── legged_estimation/       # StateEstimateBase / LinearKalmanFilter / FromGroundTruthEstimate
-│   ├── legged_controller/       # SafetyChecker / TargetTrajectoriesCommand / GaitReceiver
-│   ├── example_controller/      # 模块化开发模板（纯 Eigen 算法库，PD 站立控制器）
+│   ├── legged_api/              # 公共契约 Observation / ControlCommand（header-only）
+│   ├── legged_controller/       # SafetyChecker / TargetTrajectoriesCommand / GaitReceiver + LeggedControllerCore
+│   ├── example_controller/      # 模块化开发模板（纯算法库，PD 站立控制器）
 │   └── sim/                     # MujocoSim（加载/状态/接触/力矩）+ MujocoViewer（原生 simulate UI 封装）
 ├── apps/
 │   ├── run_sim.cpp              # 独立 500Hz 控制循环 + 100Hz MPC 线程（主程序）
 │   ├── run_pd_stand.cpp         # 模块化示例 app（MuJoCo + example_controller）
 │   └── test_hoqp.cpp            # WBC HoQp 独立测试（无 gtest）
-├── examples/solvers/            # Eigen/BLASFEO/HPIPM/qpOASES 可运行 demo（见 docs/SOLVER_FOUNDATIONS.md）
+├── examples/solvers/            # Eigen/BLASFEO/HPIPM/qpOASES/Pinocchio/coal 可运行 demo
 ├── config/
 │   ├── a1/                      # task.info / reference.info / gait.info（默认 A1）
 │   ├── go1/                     # Go1 参数（待切换模型）
@@ -329,13 +330,16 @@ GaitReceiver ──步态模板──► GaitSchedule                         Mu
 ```bash
 source scripts/env.sh
 cmake --build build -j4 --target demo_eigen demo_blasfeo demo_qpoases \
-                               demo_hpipm_dense demo_hpipm_ocp demo_compare
+                               demo_hpipm_dense demo_hpipm_ocp demo_compare \
+                               demo_pinocchio demo_self_collision
 ./build/examples/demo_eigen
 ./build/examples/demo_blasfeo
 ./build/examples/demo_qpoases
 ./build/examples/demo_hpipm_dense
 ./build/examples/demo_hpipm_ocp
 ./build/examples/demo_compare
+./build/examples/demo_pinocchio
+./build/examples/demo_self_collision
 ```
 详见 `docs/SOLVER_FOUNDATIONS.md`。
 

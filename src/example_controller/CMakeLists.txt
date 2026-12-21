@@ -7,4 +7,4 @@ target_include_directories(example_controller PUBLIC
 )
 
 target_compile_features(example_controller PUBLIC cxx_std_17)
-target_link_libraries(example_controller PUBLIC Eigen3::Eigen)
+target_link_libraries(example_controller PUBLIC legged_api Eigen3::Eigen)

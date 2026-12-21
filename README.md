@@ -34,7 +34,7 @@ legged_mujoco/
 │   ├── run_pd_stand.cpp          # modular example app: MuJoCo + pure example_controller
 │   └── test_hoqp.cpp             # WBC hierarchical-QP test (gtest-free)
 ├── examples/
-│   └── solvers/                  # demo_{eigen,blasfeo,qpoases,hpipm_dense,hpipm_ocp,compare}.cpp
+│   └── solvers/                  # demo_{eigen,blasfeo,qpoases,hpipm_dense,hpipm_ocp,compare,pinocchio,self_collision}.cpp
 ├── config/
 │   ├── a1/                       # task.info, reference.info, gait.info
 │   ├── go1/                      # Go1 params (model conversion needed to switch)
@@ -73,8 +73,12 @@ source scripts/env.sh
 ./build/apps/run_sim 3000 trot 0.3 0 0 gt    # ground-truth estimator
 ./build/apps/test_hoqp                       # WBC QP test
 
-# Native MuJoCo simulate window (menus / side panels / model tree) embedded in passive mode
+# Full-stack modular core: run_sim delegates all algorithm/planner/solver logic to LeggedControllerCore
 ./build/apps/run_sim 3000 trot 0.3 0 0 view
+./build/apps/run_sim 1500 hier              # HierarchicalWbc (HoQp/qpOASES) path
+# Direct library demos: Eigen/BLASFEO/HPIPM/qpOASES/Pinocchio/coal
+cmake --build build -j4 --target demo_eigen demo_blasfeo demo_qpoases demo_hpipm_dense \
+  demo_hpipm_ocp demo_compare demo_pinocchio demo_self_collision
 # steps=0 runs until the window is closed
 ./build/apps/run_sim 0 view
 ```

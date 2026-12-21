@@ -8,6 +8,7 @@ set(SOLVER_DEMO_INCLUDE_DIRS "${LEGGED_MUJOCO_VENDOR_PREFIX}/include")
 function(add_solver_demo name source)
     add_executable(${name} solvers/${source})
     target_compile_features(${name} PRIVATE cxx_std_17)
+    target_compile_definitions(${name} PRIVATE LEGGED_MUJOCO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_include_directories(${name} PRIVATE "${SOLVER_DEMO_INCLUDE_DIRS}")
 endfunction()
 
@@ -29,3 +30,9 @@ target_link_libraries(demo_hpipm_ocp PRIVATE hpipm_colcon)
 
 add_solver_demo(demo_compare demo_compare.cpp)
 target_link_libraries(demo_compare PRIVATE Eigen3::Eigen ${qpOASES_LIBRARY} hpipm_colcon)
+
+add_solver_demo(demo_pinocchio demo_pinocchio.cpp)
+target_link_libraries(demo_pinocchio PRIVATE ocs2_centroidal_model ocs2_pinocchio_interface pinocchio::pinocchio)
+
+add_solver_demo(demo_self_collision demo_self_collision.cpp)
+target_link_libraries(demo_self_collision PRIVATE ocs2_self_collision ocs2_centroidal_model ocs2_pinocchio_interface ocs2_core pinocchio::pinocchio)

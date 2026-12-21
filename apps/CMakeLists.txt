@@ -8,19 +8,9 @@ target_compile_definitions(run_sim PRIVATE
 )
 
 target_link_libraries(run_sim PRIVATE
-        legged_interface
-        legged_wbc
-        legged_estimation
         legged_controller
         sim
-        ocs2_centroidal_model
-        ocs2_mpc
-        ocs2_sqp
-        ocs2_legged_robot
-        ocs2_pinocchio_interface
         ocs2_core
-        pinocchio::pinocchio
-        Boost::filesystem
 )
 
 add_executable(test_hoqp test_hoqp.cpp)

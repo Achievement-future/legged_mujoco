@@ -1,7 +1,11 @@
 # 运控工程标准化开发参考
 
-> 以 `apps/run_sim.cpp` 为参考蓝本，结合本项目既有文档与架构，给出一套可复制的“模块化运动控制开发标准”。
-> 建议先读本文 §1 的实际工程示例，再对照 §2 的 `run_sim.cpp` 讲解，最后按 §4 的流程开发新功能。
+> 以 `apps/run_sim.cpp` + 模块化核心 `src/legged_controller/LeggedControllerCore` 为参考蓝本，结合本项目既有文档与架构，
+> 给出一套可复制的“模块化运动控制开发标准”。当前工程已把所有核心算法/求解器/规划器通过模块边界显式调用：
+> `src/legged_api`（公共契约）、`src/legged_interface`（OCS2 OCP）、`src/legged_estimation`（Pinocchio/Eigen KF）、
+> `src/legged_wbc`（qpOASES QP）、`src/legged_controller`（OCS2 SQP/HPIPM/BLASFEO、coal 自碰撞、目标/步态/安全 + `LeggedControllerCore`）、
+> `src/sim`（MuJoCo）、`examples/solvers`（Eigen/BLASFEO/HPIPM/qpOASES/Pinocchio/coal 直接示例）。
+> 建议先读 §1 的实际工程示例，再对照 §2 的核心控制器讲解，最后按 §4 的流程开发新功能。
 >
 > 相关文档：`docs/LOCOMOTION_CONTROL_TUTORIAL.md`（算法与 third_party 学习地图）、
 > `docs/SOLVER_FOUNDATIONS.md`（Eigen/BLASFEO/HPIPM/qpOASES 基础）、
@@ -25,23 +29,33 @@
 ### 1.2 最终模块结构
 
 ```
-src/example_controller/                       # 纯算法库（只依赖 Eigen）
+src/legged_api/                               # 公共接口层（header-only，仅 Eigen）
+├── CMakeLists.txt
+└── include/legged_api/{Observation.h, ControlCommand.h}
+src/example_controller/                       # 纯算法库（依赖 legged_api / Eigen）
 ├── CMakeLists.txt
 ├── include/example_controller/
-│   ├── Observation.h                         # 算法输入数据契约
-│   ├── ControlCommand.h                      # 算法输出数据契约
+│   ├── Observation.h                         # alias -> legged_api/Observation.h（向后兼容）
+│   ├── ControlCommand.h                      # alias -> legged_api/ControlCommand.h
 │   └── JointPdStandController.h              # 控制器接口/配置
-└── src/JointPdStandController.cpp            # 抖动量实现
+└── src/JointPdStandController.cpp            # 纯算法实现（PD + 限幅）
 apps/run_pd_stand.cpp                         # 薄壳：平台适配 + 主循环（可直接复制模板）
 ```
 
 依赖关系（单向、清晰）：
 
 ```
-run_pd_stand (app) ──► example_controller (算法库，仅 Eigen)
+run_pd_stand (app) ──► example_controller ──► legged_api (Eigen)
         │
         ├──► sim (MujocoSim + 可选 MujocoViewer)
-        └──► ocs2_core (仅用 loadData 读取 reference.info 的 defaultJointState，也可换自定义配置)
+        └──► ocs2_core (仅用 loadData 读取 reference.info 的 defaultJointState)
+
+run_sim (app) ──► legged_controller (LeggedControllerCore + 目标/步态/安全) ──► legged_api
+                        ├──► legged_interface (OCS2 OCP; self-collision via coal/pinocchio)
+                        ├──► legged_estimation (Eigen + Pinocchio KF/GT)
+                        ├──► legged_wbc (qpOASES QP)
+                        └──► ocs2_sqp/mpc/... (HPIPM + BLASFEO QP backend)
+run_sim (app) ──► sim (MujocoSim + 可选 MujocoViewer)
 ```
 
 ### 1.3 逐文件讲解
@@ -61,7 +75,7 @@ struct Observation {
 ```
 规范要点：
 * 所有 **坐标/顺序约定** 写进注释并在实现中保持：关节顺序 `LF_HAA/HFE/KFE, LH,..., RF,..., RH...`；四元数 `(w,x,y,z)`；角速度机体系；加速度是“比力”（与 KF/原 `LeggedHWSim` 一致）；接触顺序 `LF,LH,RF,RH`。
-* `Observation` 是**预处理后的数据**：传感器原始数据到该结构的转换属于平台适配/预处理层（`run_pd_stand.cpp` 的 `makeObservation` 或 `run_sim.cpp` 的 `updateStateEstimation`）。
+* `Observation` 是**预处理后的数据**（唯一定义在 `src/legged_api/Observation.h`，`example_controller/Observation.h` 仅做别名转发）：传感器原始数据到该结构的转换属于平台适配/预处理层（`run_pd_stand.cpp` 的 `makeObservation`，或 `LeggedControllerCore::updateStateEstimation`）。
 * 新控制器如果需要额外量（例如足端里程计、接触力、估计基座位置），优先扩展本结构或另建 controller-specific `Observation`，**不要** 在算法类里直接 `#include <mujoco/...>` 或读全局变量。
 
 #### （2）`ControlCommand.h`：算法输出契约
@@ -75,7 +89,7 @@ struct ControlCommand {
 };
 ```
 * 示例控制器只用 `jointTorque`（直接力矩控制）；同时保留 hybrid 字段，是为了兼容 `legged_control` 的
-  `tau = kp*(posDes-q) + kd*(velDes-dq) + ff` 语义（见 §2.3 与 `run_sim.cpp`）。平台层可根据自身能力选择使用哪组字段。
+  `tau = kp*(posDes-q) + kd*(velDes-dq) + ff` 语义（见 §2.3 与 `LeggedControllerCore::update`）。平台层可根据自身能力选择使用哪组字段。
 * 力矩限幅放在**控制器输出**（算法安全）和平台层**均可**做；示例中两边都做了（控制器内 clamp 到 `torqueLimit`，app 再兜底 clamp），是双保险的写法。
 
 #### （3）`JointPdStandController.{h,cpp}`：纯算法实现
@@ -104,7 +118,7 @@ cmd.jointTorque(i) = clamp(kp * (targetJointPosition_(i) - obs.jointPosition(i))
                            - kd * obs.jointVelocity(i), -torqueLimit, torqueLimit);
 ```
 工程规范：
-* **纯算法库**：`src/example_controller/CMakeLists.txt` 只 `target_link_libraries(... PUBLIC Eigen3::Eigen)`。没有 MuJoCo/OCS2/GLFW/Boost 头文件。
+* **纯算法库**：`src/example_controller/CMakeLists.txt` 只 `target_link_libraries(... PUBLIC legged_api Eigen3::Eigen)`。没有 MuJoCo/OCS2/GLFW/Boost 头文件。
 * **生命周期清晰**：`reset(obs)` 初始化内部状态；`update(obs, dt)` 无副作用/不阻塞；输入维度不匹配抛 `std::invalid_argument`（快速失败）。
 * **参数可配置**：通过构造函数传入 `Config` 结构体，不在实现里写魔法常数；配置加载留在 app/配置层。
 * **可单元测试**：`Observation` 手动构造即可测试 `update` 的力矩计算/限幅；无需启动 MuJoCo。对应 `apps/test_hoqp.cpp` 的无 gtest 风格可写 `apps/test_example_controller.cpp`。
@@ -163,35 +177,44 @@ cat log/latest.log
 
 ---
 
-## 2. `apps/run_sim.cpp` 逐段代码讲解（参考蓝本）
+## 2. 完整栈核心 `LeggedControllerCore` 与 `apps/run_sim.cpp` 逐段讲解（参考蓝本）
 
-`run_sim.cpp` 当前约 405 行，是完整 `legged_control` 算法栈在 MuJoCo + 本机日志/可视化/多线程下的参考实现。
-下面按段拆解（建议对照源码阅读；行号会随维护变化，以函数/对象名为准）。
+> **模块化现状**：算法/求解器/规划器/线程逻辑已经全部从 `run_sim.cpp` 抽到
+> `src/legged_controller/include/legged_controller/LeggedControllerCore.h` 与
+> `src/legged_controller/src/LeggedControllerCore.cpp`；`apps/run_sim.cpp` 现在是薄壳（CLI、日志、MuJoCo 平台 I/O、
+> 可选 viewer、循环节拍、状态打印）。下面的 2.2~2.13 讲解对应 **`LeggedControllerCore` 中的实现**，
+> 并在平台/app 相关处说明 `run_sim.cpp` 的对应动作。两个文件对照阅读即可理解完整工程。
+> 行号会随维护变化，以函数/对象名为准。
 
-### 2.1 总览：`run_sim` 的职责
+### 2.1 总览：`run_sim` + `LeggedControllerCore` 的职责
 
-`run_sim` 同时承担了 **Composition Root（组装） + 平台适配 + 调度**：
-1. 解析命令行；
-2. 初始化日志目录/重定向；
-3. 组装 OCS2 NMPC + 状态估计 + WBC + 安全层 + 目标轨迹/步态；
-4. 创建 MuJoCo 仿真与可选 viewer；
-5. 启动 MPC 后台线程、执行 500Hz 控制循环；
-6. 处理安全、输出、线程退出。
+**`LeggedControllerCore`（平台无关，无 MuJoCo/GLFW/ROS 依赖）**：
+1. 组装 OCS2 NMPC（`LeggedInterface` + `SqpMpc` + `MPC_MRT_Interface`）、状态估计（KF/GT）、
+   WBC（`WeightedWbc`/`HierarchicalWbc`，qpOASES）、`SafetyChecker`、`TargetTrajectoriesCommand`、`GaitReceiver`；
+2. `reset(Observation, dt)`：初始观测/状态、目标轨迹、等待初始策略、可选初始步态、启动 MPC 后台线程；
+3. `update(Observation, dt) -> ControlCommand`：状态估计 → 目标更新 → 策略求值 → WBC → 安全 → hybrid 指令；
+4. 管理 MPC 后台线程生命周期（析构停止/join）。
 
-### 2.2 头文件与依赖（第 1~40 行左右）
+**`apps/run_sim.cpp`（薄壳 Composition Root + 平台调度）**：
+1. 解析命令行（含 `gt`/`view`/`hier` 标志）；
+2. 初始化 `log/` 日志目录并重定向 stdout/stderr；
+3. 读取机器人默认关节角、创建 `MujocoSim`、可选 `MujocoViewer`；
+4. 构造 `LeggedControllerCore` 并 `setCmdVel` / `reset`；
+5. 500Hz 循环：从 `MujocoSim` 填 `Observation` → `core.update()` → 按通用 hybrid 公式得到力矩 →
+   平台执行（viewer 锁 + step + 同步）→ 节流打印；
+6. 异常/安全退出与清理。
 
-| 头文件组 | 作用 |
-|---|---|
-| `<Eigen/Dense>` | 矩阵/向量 |
-| `ocs2_centroidal_model/*`, `ocs2_mpc/*`, `ocs2_pinocchio_interface/*`, `ocs2_sqp/*`, `ocs2_core/misc/LoadData.h` | OCS2 质心状态转换、MRT 接口、足端运动学、SQP MPC、配置加载 |
-| `legged_interface/LeggedInterface.h` | OCP 建模 |
-| `legged_estimation/*` | KF/真值估计器 |
-| `legged_wbc/*` | WBC |
-| `legged_controller/*` | 安全层、目标轨迹转换、步态接收器 |
-| `sim/MujocoSim.h`, 可选 `sim/MujocoViewer.h` | 通用平台层 |
-| C++ 标准库：`thread/mutex/condition_variable/atomic/chrono/filesystem` 等 | 并发、计时、日志/路径 |
+### 2.2 头文件与依赖（`LeggedControllerCore.cpp` / `run_sim.cpp`）
 
-规范：**应用层**可以 include 所有模块；**算法库自身**不得反向 include 应用层或 `sim`。详见 §3。
+* `LeggedControllerCore.cpp`（算法/核心层）包括：
+  - `<Eigen/Dense>`；
+  - OCS2：`ocs2_centroidal_model/*`（状态转换/映射）、`ocs2_mpc/*`（`MPC_MRT_Interface`/`SystemObservation`）、
+    `ocs2_pinocchio_interface/*`（足端运动学）、`ocs2_sqp/SqpMpc.h`（SQP+HPIPM 求解器）、`ocs2_core`/`ocs2_legged_robot` 类型；
+  - 本工程算法库：`legged_interface/LeggedInterface.h`、`legged_estimation/*`、`legged_wbc/*`、`legged_controller/{GaitReceiver,SafetyChecker,TargetTrajectoriesCommand}.h`、`legged_api/*`；
+  - 标准库线程/计时/文件系统。
+* `run_sim.cpp`（薄壳）包括：`legged_controller/LeggedControllerCore.h`、`sim/MujocoSim.h`、可选 `sim/MujocoViewer.h`、
+  `ocs2_core/misc/LoadData.h`（只读取 `defaultJointState`）、标准库日志/时间/文件路径。
+* 规范：**应用层**可以 include 所有模块；**算法库自身**不得反向 include 应用层或 `sim`。详见 §3。
 
 ### 2.3 命令行解析（`main` 开头）
 
@@ -201,7 +224,7 @@ cat log/latest.log
 * 注意 `cmdVel` 是 4 维 `[vx,vy,vz,wz]`，但当前只用 `vx/vy/wz`；`gaitName` 为空时保持 STANCE。
 * 扩展建议：新工程可用配置文件（如 `config/<robot>/run.info`）或 CLI 解析库替代手写位置解析，但保持向后兼容已有参数。
 
-### 2.4 日志与输出目录（关键约定）
+### 2.4 日志与输出目录（关键约定，位于 `run_sim.cpp`）
 
 ```cpp
 projectDir = LEGGED_MUJOCO_SOURCE_DIR;
@@ -268,7 +291,7 @@ auto safetyChecker = make_shared<SafetyChecker>(centroidalModelInfo);
 * WBC 当前用 `WeightedWbc`；可替换为 `HierarchicalWbc`（已编译）或你自己的 `WbcBase` 子类（见 `docs/LOCOMOTION_CONTROL_TUTORIAL.md` §4）。
 * `SafetyChecker::check` 检查 ZYX 姿态是否超过 ±90°（姿态翻转），失败时打印并退出循环。
 
-### 2.8 MuJoCo 平台层与 viewer
+### 2.8 MuJoCo 平台层与 viewer（位于 `run_sim.cpp`）
 
 ```cpp
 loadData::loadEigenMatrix(refFile, "defaultJointState", defaultJointAngles);
@@ -285,9 +308,9 @@ if (useViewer) viewer = make_unique<MujocoViewer>(sim.modelPtr(), sim.dataPtr(),
 * viewer 相关代码全部包在 `#ifdef LEGGED_MUJOCO_WITH_VIEWER` 中，headless 构建不受影响；无 viewer 时请求 `view` 给出提示；
 * `MujocoSim` 是唯一访问 MuJoCo `mjModel/mjData` 的地方（除了 viewer 渲染/锁定）。
 
-### 2.9 传感器预处理与状态估计更新 lambda：`updateStateEstimation(time, period)`
+### 2.9 传感器预处理与状态估计更新：`run_sim` 的 `makeObservation` + `LeggedControllerCore::updateStateEstimation`
 
-流程：
+流程（`run_sim.cpp` 先从 `MujocoSim` 填 `Observation`，核心 `LeggedControllerCore` 消费它）：
 1. 读 `sim.jointPositions()/jointVelocities()/contacts()/imu()`；
 2. 填 `contact_flag_t`（4 项；`MujocoSim::contacts()` 顺序 LF,LH,RF,RH）；
 3. `stateEstimate->updateJointStates/updateContact/updateImu`；
@@ -301,7 +324,7 @@ if (useViewer) viewer = make_unique<MujocoViewer>(sim.modelPtr(), sim.dataPtr(),
 要点：**时间累加在 `stateEstimate->update` 之后**；`currentObservation` 是算法层和平台层的核心数据交换对象；
 新控制器如果需要不同观测预处理，应替换/扩展这个函数（或按 §1 的 `Observation` 模式重构）。
 
-### 2.10 启动阶段（模拟原 `LeggedController::starting`）
+### 2.10 启动阶段（`LeggedControllerCore::reset`，模拟原 `LeggedController::starting`）
 
 ```cpp
 currentObservation.state.setZero(stateDim);
@@ -322,7 +345,7 @@ if (!gaitName.empty() && gaitName != "stance") gaitReceiver->setGait(gait.info, 
 * 初始等待在**主线程同步**调用 `advanceMpc()`（MPC 线程还未启动），避免竞争；
 * 步态请求在初始策略获得后发出；`GaitReceiver` 在下次 solver 运行前生效。
 
-### 2.11 MPC 后台线程（仿真步驱动，重点设计）
+### 2.11 MPC 后台线程（`LeggedControllerCore` 内，仿真步驱动，重点设计）
 
 ```cpp
 std::atomic_bool controllerRunning{true};
@@ -348,7 +371,7 @@ auto requestMpcSolve = [&](){ {lock_guard lock(mpcMutex); mpcRequestPending=true
 * 异常捕获：MPC 抛异常时置 `controllerRunning=false`，主循环退出；
 * 退出：设置 `mpcStop=true`，notify，join 线程（必须做，避免析构时线程仍在访问对象）。
 
-### 2.12 500Hz 主循环逐步解析
+### 2.12 500Hz 主循环逐步解析（`run_sim` 调用 `LeggedControllerCore::update`）
 
 ```cpp
 for (int step=0; (steps<=0 || step<steps) && controllerRunning; ++step) {
@@ -388,20 +411,18 @@ for (int step=0; (steps<=0 || step<steps) && controllerRunning; ++step) {
 | 关注点 | `run_sim.cpp`（完整栈） | `run_pd_stand.cpp`（最小模块化示例） |
 |---|---|---|
 | 平台层 | `MujocoSim` + 可选 `MujocoViewer` | 相同复用 |
-| 算法 | `LeggedInterface/SqpMpc` + `KalmanFilterEstimate` + `WeightedWbc` + `SafetyChecker` + `TargetTrajectoriesCommand/GaitReceiver` | `JointPdStandController`（`src/example_controller`） |
+| 算法 | `LeggedControllerCore` 内部：`LeggedInterface/SqpMpc` + `KalmanFilterEstimate` + `WeightedWbc` + `SafetyChecker` + `TargetTrajectoriesCommand/GaitReceiver` | `JointPdStandController`（`src/example_controller`） |
 | 配置 | `config/a1/{task,reference,gait}.info` | `config/a1/reference.info`（defaultJointState）+ CLI kp/kd |
-| 观测预处理 | `updateStateEstimation` lambda | `makeObservation` lambda（同一 `Observation` 字段约定可复用） |
-| 输出 | `tauCmd = 3*(velDes-dq)+torque` | `ControlCommand.jointTorque`（PD 计算+限幅） |
+| 观测预处理 | `run_sim` 的 `makeObservation` → `LeggedControllerCore::updateStateEstimation` | `run_pd_stand` 的 `makeObservation`（同一 `legged_api::Observation` 字段约定可复用） |
+| 输出 | `ControlCommand`（`kp=0,kd=3,ff=WBC torque`）→ app 统一 hybrid 公式 | `ControlCommand.jointTorque`（PD 计算+限幅） |
 | 并发 | MPC 后台线程（仿真步 100Hz 触发） | 无后台线程（纯 500Hz 单线程） |
 | 日志 | `log/run_sim_*.log` + `log/sqp/` + `log/cppad/` | `log/run_pd_stand_*.log` |
 | 安全 | `SafetyChecker` | 简单高度/俯仰守卫 |
 | 代码规模 | ~405 行（汇集完整栈） | 算法库 ~60 行 + app ~180 行 |
 
-**如何从示例演进到 `run_sim` 级别的完整栈**：把 `JointPdStandController` 替换为一个封装 `LeggedControllerCore`（内部保存 `LeggedInterface`、`SqpMpc`、`StateEstimateBase`、`WbcBase`、`SafetyChecker`、`TargetTrajectoriesCommand`、`GaitReceiver`），在 app 里只保留：
-```
-Observation(sensor) -> core.update(obs, dt) -> ControlCommand -> MujocoSim.step()
-```
-其中 `core` 负责内部 MPC 线程/观察转换；app 不再关心算法细节。可按 §4 的模块化流程逐步把 `run_sim.cpp` 中的 lambda/局部变量迁移到该 core 类并用现有回归基线逐项验证。
+**从示例到完整栈的演进已经落地**：`JointPdStandController` ↔ `LeggedControllerCore` 是同一接口模式（`Observation → ControlCommand`）的两个实现；
+`run_sim.cpp` 与 `run_pd_stand.cpp` 都是薄壳，只做 `Observation(sensor) -> core.update(obs, dt) -> ControlCommand -> MujocoSim.step()`。
+后续新算法既可以复制 `example_controller` 的轻量模式，也可以复制 `LeggedControllerCore` 的完整栈模式。
 
 ---
 
@@ -412,11 +433,17 @@ Observation(sensor) -> core.update(obs, dt) -> ControlCommand -> MujocoSim.step(
 ```
 apps/                       组合根/薄壳：CLI、日志、平台↔算法连接、循环、安全/可视化开关
  ├── depends on ──► src/sim (MujocoSim/MujocoViewer: 通用平台)
- ├── depends on ──► src/legged_controller (目标轨迹/步态/安全/日志辅助)
- ├── depends on ──► src/legged_estimation, src/legged_wbc, src/legged_interface (算法)
- └── depends on ──► src/example_controller (示例算法库；纯 Eigen)
-third_party/ocs2/*           算法/求解器基础库（对外公开 OCS2 接口）
+ ├── depends on ──► src/legged_controller (目标轨迹/步态/安全 + LeggedControllerCore 全栈编排)
+ │                       ├──► src/legged_api (Observation/ControlCommand 公共契约)
+ │                       ├──► src/legged_interface (OCS2 OCP; coal self-collision)
+ │                       ├──► src/legged_estimation (Eigen + Pinocchio KF/GT)
+ │                       ├──► src/legged_wbc (qpOASES QP)
+ │                       └──► third_party/ocs2 (OCS2 + SQP/HPIPM/BLASFEO)
+ ├── depends on ──► src/legged_api
+ └── depends on ──► src/example_controller (示例纯算法库；legged_api/Eigen)
+third_party/ocs2/*           算法/求解器基础库（OCS2/SQP/HPIPM/BLASFEO、self-collision/coal、pinocchio 接口）
 third_party/install|src      第三方依赖（基础设施，算法开发不改）
+examples/solvers/            各库直接可运行示例（Eigen/BLASFEO/HPIPM/qpOASES/Pinocchio/coal）
 ```
 **禁止反向依赖**：算法库不得 include `sim`/GLFW/MuJoCo/应用层；`sim` 不 include OCS2/Eigen 算法模块（除 Eigen 基础类型）；
 `legged_estimation` 不依赖 `legged_wbc` 等。CMake 用 `PUBLIC/PRIVATE` 明确接口边界。
@@ -425,11 +452,12 @@ third_party/install|src      第三方依赖（基础设施，算法开发不改
 
 | 模块 | 职责 | 输入 → 输出 | 修改频率 |
 |---|---|---|---|
+| `legged_api` | 公共数据契约（平台无关） | `Observation`（含可选真值）/`ControlCommand` | 低 |
 | `sim` | MuJoCo 读写/接触/IMU/Viewer | 关节力矩/模型文件 → 状态/IMU/接触；`mjData` 步进 | 低（换机器人/换仿真器才改） |
 | `legged_interface` | OCP 建模（代价/约束/参考/初始化） | task/ref/urdf → `OptimalControlProblem`/settings/gait/reference | 中高（改控制问题/参数） |
 | `legged_wbc` | 全身控制 QP（加权/分层） | desired state/input + measured rbd → 42维解 → tau | 中（改任务/权重/QP） |
 | `legged_estimation` | 状态估计（KF/真值） | q/dq/IMU/contacts → `rbdState` | 中（改估计器/噪声） |
-| `legged_controller` | 目标轨迹/步态/安全/会话辅助 | cmdVel/goal/gait → TargetTrajectories/ModeSchedule；安全判断 | 中 |
+| `legged_controller` | 目标轨迹/步态/安全 + **`LeggedControllerCore` 全栈算法编排** | `Observation` + cmdVel/gait → `ControlCommand`；内部 MPC 线程 | 中（扩展/换算法） |
 | `example_controller` | 最小模块化控制器模板（PD 站立） | `Observation` → `ControlCommand` | 模板参考/新算法起点 |
 | `apps/` | 组合根/运行入口 | CLI/config → 完成一次运行 | 高（新实验/新入口） |
 | `examples/solvers` | 求解器/线性代数学习 demo | 固定小问题 → 结果打印 | 低 |
@@ -449,6 +477,35 @@ third_party/install|src      第三方依赖（基础设施，算法开发不改
 | 日志 | 一律写 `log/<app>_<timestamp>.log` + `latest.log`；OCS2 SQP 写 `log/sqp/`；CppAD 缓存 `log/cppad/a1`；终端只输出路径 |
 | 构建 | CMake 顶层已统一 `third_party/install` 前缀 + `-Wl,--disable-new-dtags`；新模块用普通 CMake target，不引入 ROS/catkin/ament |
 | 环境 | 先 `source scripts/env.sh`；禁止在代码/配置硬编码本机 `/opt/openrobots` 路径 |
+
+### 3.4 全库模块覆盖矩阵（无遗漏核对）
+
+| 库 | 模块化封装/调用位置 | 在运行链路中的实际使用 | 直接示例/源码参考 |
+|---|---|---|---|
+| **Eigen** | `legged_api` 类型 + 所有算法库；`LinearKalmanFilter`/`WbcBase`/`JointPdStandController`/`LeggedControllerCore` | KF 协方差/矩阵运算、WBC 任务矩阵/Hessian、状态转换、PD 控制 | `examples/solvers/demo_eigen.cpp`；`third_party/src/eigen/doc/examples/` |
+| **Pinocchio** | `ocs2_pinocchio_interface` + `legged_wbc`/`legged_estimation`/`legged_interface` | `LeggedInterface` 建模型；WBC `forwardKinematics/computeJointJacobians/getFrameJacobian/CRBA/RNEA/centroidal`；KF 足端运动学 | `examples/solvers/demo_pinocchio.cpp`；`third_party/src/pinocchio/examples/` |
+| **coal (hpp-fcl)** | `third_party/ocs2/ocs2_self_collision`（`PinocchioGeometryInterface`） | `LeggedInterface::getSelfCollisionConstraint` 使用 `task.info selfCollision` 的 8 对 link pairs 权重软约束（OCS2 SQP 求解中生效） | `examples/solvers/demo_self_collision.cpp` |
+| **OCS2** | `src/legged_interface`（OCP）+ `LeggedControllerCore`（`SqpMpc`/`MPC_MRT_Interface`/`ReferenceManager`）+ `legged_controller` 的 `TargetTrajectoriesCommand`/`GaitReceiver` | NMPC 优化（代价/约束/动力学/CppAD）、步态与目标轨迹、MRT 后台线程；`SqpSolver` 输出 `log/sqp/` | `third_party/ocs2/ocs2_legged_robot/src/`、各 `test/`、`docs/SOLVER_FOUNDATIONS.md` |
+| **qpOASES** | `src/legged_wbc`（`WeightedWbc` / `HoQp` / `HierarchicalWbc`，PRIVATE 依赖） | `LeggedControllerCore::update` 每 500Hz 调 `wbc->update()` 解 42 维 WBC QP | `examples/solvers/demo_qpoases.cpp`、`demo_compare.cpp`；`src/legged_wbc/src/{WeightedWbc,HoQp}.cpp` |
+| **HPIPM** | `third_party/ocs2/ocs2_sqp/hpipm_colcon/src/HpipmInterface.cpp` -> `ocs2_sqp/SqpSolver` | 每个 SQP 迭代解一次 OCP-QP（`d_ocp_qp` 数据结构），由 `LeggedControllerCore` 的 MPC 线程触发 | `examples/solvers/demo_hpipm_dense.cpp`、`demo_hpipm_ocp.cpp`、`demo_compare.cpp`；`third_party/src/hpipm/test_problems/` |
+| **BLASFEO** | `blasfeo_colcon` 构建/链接为 HPIPM 线性代数后端（`libblasfeo`），并暴露 direct API 示例 | OCS2 SQP→HPIPM 的稠密小矩阵分解/乘加；`run_sim`/`demo_*` 均链接 `libblasfeo` | `examples/solvers/demo_blasfeo.cpp`；`third_party/src/blasfeo/examples/` |
+| **MuJoCo** | `src/sim`（`MujocoSim` + `MujocoViewer`） | 物理仿真/传感器/接触/原生 simulate UI；平台薄壳 `run_sim.cpp`/`run_pd_stand.cpp` 调用 | `third_party/src/mujoco/sample/`；`docs/USAGE_DEVELOPMENT.md` |
+
+**快速自检命令**（确认所有库均在主工程链路中生效）：
+
+```bash
+# 查看 src 中对各库/模块的显式调用
+grep -RIn "ocs2_\|qpOASES\|blasfeo\|hpipm\|coal\|pinocchio\|Eigen" src examples | head -40
+# 查看 run_sim 动态链接的库（Eigen 为 header-only）
+ldd build/apps/run_sim | grep -E "ocs2|qpOASES|blasfeo|hpipm|pinocchio|coal|mujoco|glfw"
+# 直接运行各库参考 demo
+for d in demo_eigen demo_blasfeo demo_qpoases demo_hpipm_dense demo_hpipm_ocp \
+         demo_compare demo_pinocchio demo_self_collision; do
+  echo "=== $d ==="; ./build/examples/$d | head -5
+done
+```
+已有验证基线：`run_sim` 站立/trot（`gt`/KF）、`run_sim ... hier`（`HierarchicalWbc`，走 `HoQp`+qpOASES 分层路径）、
+`run_pd_stand` 站立、`demo_*` 全部运行通过。
 
 ---
 
@@ -499,7 +556,7 @@ src/<module>/
 * 保证 `defaultJointState` 与 MJCF 初始 base 高度匹配（A1 0.3208），`kalmanFilter.footRadius` 与足球半径一致（0.02）。
 
 ### 阶段 5：集成到薄壳应用
-复制 `apps/run_pd_stand.cpp` 或 `apps/run_sim.cpp` 的骨架，按顺序实现：
+复制 `apps/run_pd_stand.cpp`（轻量纯算法）或 `apps/run_sim.cpp`（完整栈，逻辑委托给 `LeggedControllerCore`）的薄壳骨架，按顺序实现：
 1. CLI/配置文件解析 + 帮助信息；
 2. 日志初始化（`log/<app>_<timestamp>.log` + `latest.log`，`dup2` 捕获 stdout/stderr）；
 3. 平台初始化（`MujocoSim` 加载模型/reset；可选 `MujocoViewer` 带 `#ifdef` 保护）；
@@ -570,6 +627,8 @@ cmake --build build -j4
 ./build/apps/test_hoqp
 ./build/examples/demo_compare
 ./build/examples/demo_hpipm_ocp
+./build/examples/demo_pinocchio
+./build/examples/demo_self_collision
 
 # 3) 最小模块化示例（PD 站立 3s）
 ./build/apps/run_pd_stand 1500
@@ -578,6 +637,7 @@ cmake --build build -j4
 ./build/apps/run_sim 2500                       # 站立 5s
 ./build/apps/run_sim 3000 trot 0.3 0 0 gt        # GT 估计器下 trot
 ./build/apps/run_sim 1500 trot 0 0 0             # KF 原地 trot
+./build/apps/run_sim 1500 hier                   # HierarchicalWbc 路径（HoQp/qpOASES）
 
 # 5) 可视化（WSL2 由 env.sh 自动软渲染）
 ./build/apps/run_pd_stand 1500 view

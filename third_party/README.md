@@ -13,8 +13,8 @@
 | `ocs2/ocs2_sqp/ocs2_sqp`, `ocs2/ocs2_slp`, `ocs2/ocs2_ddp`, `ocs2/ocs2_ipm` | 最优控制求解器 | 各自 `test/`；默认用 `SqpMpc` |
 | `ocs2/ocs2_mpc` | MPC 包装与实时 MRT 接口 | `include/ocs2_mpc/MPC_MRT_Interface.h` |
 | `ocs2/ocs2_self_collision`, `ocs2_sphere_approximation` | 自碰撞距离/球近似 | `ocs2/ocs2_self_collision/src/` |
-| `src/pinocchio`（源码） | 刚体运动学/动力学 | `examples/overview-urdf.py`、`examples/collisions.py`、`doc/pinocchio_cheat_sheet.tex` |
-| `src/coal`（= hpp-fcl 后继） | 碰撞检测后端（经 Pinocchio 供 OCS2 自碰撞使用） | 一般只需知道 `ocs2_pinocchio_interface/collision_compat.h` |
+| `src/pinocchio`（源码） | 刚体运动学/动力学 | `examples/overview-urdf.py`、`examples/collisions.py`、`doc/pinocchio_cheat_sheet.tex`；直接 demo：`../examples/solvers/demo_pinocchio.cpp` |
+| `src/coal`（= hpp-fcl 后继） | 碰撞检测后端（经 Pinocchio 供 OCS2 自碰撞使用） | 一般只需知道 `ocs2_pinocchio_interface/collision_compat.h`；直接 demo：`../examples/solvers/demo_self_collision.cpp` |
 | 工程自身 `../src/legged_interface`, `../src/legged_wbc`, `../src/legged_estimation`, `../src/legged_controller` | legged_control 核心算法 | 从 `../src/legged_interface/src/LeggedInterface.cpp`、`../src/legged_wbc/src/WbcBase.cpp`、`../src/legged_estimation/src/LinearKalmanFilter.cpp` 开始 |
 
 ## B 类：求解器底层 / 数学工具（会用接口即可，不必读源码；基础专题与 demo 见 `../docs/SOLVER_FOUNDATIONS.md` 与 `../examples/solvers/`）
