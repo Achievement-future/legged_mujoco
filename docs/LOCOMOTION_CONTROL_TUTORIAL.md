@@ -439,5 +439,5 @@ for (int step=0; /*...*/; ++step) {
 | legged_control 原始参考 | 兄弟目录 `../legged_control/`（`legged_controllers/src/LeggedController.cpp` 等） |
 | OCS2 官方文档（在线） | <https://leggedrobotics.github.io/ocs2/>（Robotic Examples → Legged Robot） |
 | 求解器/优化基础专题与 demos | `docs/SOLVER_FOUNDATIONS.md`、`examples/solvers/demo_*.cpp` |
-| 标准化开发参考（run_sim 逐段讲解 + 开发 SOP + 示例） | `docs/STANDARD_DEV_GUIDE.md`、`apps/run_sim.cpp`、`apps/run_pd_stand.cpp`、`src/example_controller/` |
+| 标准化开发参考（run_sim 逐段讲解 + 开发 SOP + 示例） | `docs/STANDARD_DEV_GUIDE.md`、`apps/run_sim.cpp`、`examples/modular_controller/`（独立工程） |
 | 本项目迁移/构建/用法 | `docs/MIGRATION.md`、`docs/USAGE_DEVELOPMENT.md`、`README.md` |

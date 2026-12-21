@@ -1,0 +1,125 @@
+<mujoco model="a1">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" cone="elliptic" impratio="10"/>
+  <size nconmax="200" njmax="400"/>
+
+  <default>
+    <joint armature="0.01" damping="0.0" frictionloss="0.0"/>
+    <geom condim="3" friction="0.7 0.005 0.0001" solref="0.02 1" solimp="0.9 0.95 0.001"/>
+    <motor ctrllimited="true" gear="1"/>
+  </default>
+
+  <worldbody>
+    <geom name="floor" type="plane" size="0 0 1" pos="0 0 0" conaffinity="1" condim="3" friction="0.7 0.005 0.0001"/>
+    <body name="base" pos="0 0 0.3208">
+      <freejoint name="root"/>
+      <site name="imu" pos="0 0 0" size="0.02"/>
+      <inertial pos="0 0.0041 -0.0005" mass="6" fullinertia="0.0158533 0.0377999 0.0456542 -3.66e-05 -6.11e-05 -2.75e-05"/>
+      <geom name="base_collision_0" pos="0 0 0" quat="1 0 0 0" type="box" size="0.1335 0.097 0.057"/>
+      <body name="base_imu" pos="0 0 0" quat="1 0 0 0">
+        <inertial pos="0 0 0" mass="0.01" fullinertia="1e-06 1e-06 1e-06 0 0 0"/>
+      </body>
+      <body name="LF_hip" pos="0.1805 0.047 0" quat="1 0 0 0">
+        <joint name="LF_HAA" type="hinge" axis="1 0 0" range="-0.8028514559173915 0.8028514559173915"/>
+        <inertial pos="-0.003875 0.001622 4.2e-05" mass="0.595" fullinertia="0.000402747 0.000691123 0.000487919 -8.709e-06 -2.97e-07 -5.45e-07"/>
+        <geom name="LF_hip_collision_0" pos="0 0 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.046 0.02"/>
+        <body name="LF_thigh" pos="0 0.0838 0" quat="1 0 0 0">
+          <joint name="LF_HFE" type="hinge" axis="0 1 0" range="-1.0471975511965976 4.1887902047863905"/>
+          <inertial pos="-0.003574 -0.019529 -0.030323" mass="0.888" fullinertia="0.00525181 0.00500047 0.0011102 -2.168e-06 0.000346889 -2.8174e-05"/>
+          <geom name="LF_thigh_collision_0" pos="-0.015 0 -0.1" quat="0.670882 0 0.741564 0" type="box" size="0.1 0.015 0.017"/>
+          <geom name="LF_thigh_collision_1" pos="0 -0.008 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.041 0.02"/>
+          <body name="LF_calf" pos="0 0 -0.2" quat="1 0 0 0">
+            <joint name="LF_KFE" type="hinge" axis="0 1 0" range="-2.6965336943312392 -0.9162978572970231"/>
+            <inertial pos="0.007105 -0.000239 -0.096933" mass="0.151" fullinertia="0.00234476 0.00236075 3.1158e-05 0 -0.000141275 0"/>
+            <geom name="LF_calf_collision_0" pos="0 0 -0.1" quat="0.707107 0 0.707107 0" type="box" size="0.1 0.008 0.008"/>
+            <body name="LF_FOOT" pos="0 0 -0.2" quat="1 0 0 0">
+              <inertial pos="0 0 0" mass="0.06" fullinertia="9.6e-06 9.6e-06 9.6e-06 0 0 0"/>
+              <geom name="LF_FOOT_collision_0" pos="0 0 0" quat="1 0 0 0" type="sphere" size="0.02"/>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="LH_hip" pos="-0.1805 0.047 0" quat="1 0 0 0">
+        <joint name="LH_HAA" type="hinge" axis="1 0 0" range="-0.8028514559173915 0.8028514559173915"/>
+        <inertial pos="0.003875 0.001622 4.2e-05" mass="0.595" fullinertia="0.000402747 0.000691123 0.000487919 8.709e-06 2.97e-07 -5.45e-07"/>
+        <geom name="LH_hip_collision_0" pos="0 0 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.046 0.02"/>
+        <body name="LH_thigh" pos="0 0.0838 0" quat="1 0 0 0">
+          <joint name="LH_HFE" type="hinge" axis="0 1 0" range="-1.0471975511965976 4.1887902047863905"/>
+          <inertial pos="-0.003574 -0.019529 -0.030323" mass="0.888" fullinertia="0.00525181 0.00500047 0.0011102 -2.168e-06 0.000346889 -2.8174e-05"/>
+          <geom name="LH_thigh_collision_0" pos="-0.015 0 -0.1" quat="0.670882 0 0.741564 0" type="box" size="0.1 0.015 0.017"/>
+          <geom name="LH_thigh_collision_1" pos="0 -0.008 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.041 0.02"/>
+          <body name="LH_calf" pos="0 0 -0.2" quat="1 0 0 0">
+            <joint name="LH_KFE" type="hinge" axis="0 1 0" range="-2.6965336943312392 -0.9162978572970231"/>
+            <inertial pos="0.007105 -0.000239 -0.096933" mass="0.151" fullinertia="0.00234476 0.00236075 3.1158e-05 0 -0.000141275 0"/>
+            <geom name="LH_calf_collision_0" pos="0 0 -0.1" quat="0.707107 0 0.707107 0" type="box" size="0.1 0.008 0.008"/>
+            <body name="LH_FOOT" pos="0 0 -0.2" quat="1 0 0 0">
+              <inertial pos="0 0 0" mass="0.06" fullinertia="9.6e-06 9.6e-06 9.6e-06 0 0 0"/>
+              <geom name="LH_FOOT_collision_0" pos="0 0 0" quat="1 0 0 0" type="sphere" size="0.02"/>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="RF_hip" pos="0.1805 -0.047 0" quat="1 0 0 0">
+        <joint name="RF_HAA" type="hinge" axis="1 0 0" range="-0.8028514559173915 0.8028514559173915"/>
+        <inertial pos="-0.003875 -0.001622 4.2e-05" mass="0.595" fullinertia="0.000402747 0.000691123 0.000487919 8.709e-06 -2.97e-07 5.45e-07"/>
+        <geom name="RF_hip_collision_0" pos="0 0 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.046 0.02"/>
+        <body name="RF_thigh" pos="0 -0.0838 0" quat="1 0 0 0">
+          <joint name="RF_HFE" type="hinge" axis="0 1 0" range="-1.0471975511965976 4.1887902047863905"/>
+          <inertial pos="-0.003574 0.019529 -0.030323" mass="0.888" fullinertia="0.00525181 0.00500047 0.0011102 2.168e-06 0.000346889 2.8174e-05"/>
+          <geom name="RF_thigh_collision_0" pos="-0.015 0 -0.1" quat="0.670882 0 0.741564 0" type="box" size="0.1 0.015 0.017"/>
+          <geom name="RF_thigh_collision_1" pos="0 0.008 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.041 0.02"/>
+          <body name="RF_calf" pos="0 0 -0.2" quat="1 0 0 0">
+            <joint name="RF_KFE" type="hinge" axis="0 1 0" range="-2.6965336943312392 -0.9162978572970231"/>
+            <inertial pos="0.007105 -0.000239 -0.096933" mass="0.151" fullinertia="0.00234476 0.00236075 3.1158e-05 0 -0.000141275 0"/>
+            <geom name="RF_calf_collision_0" pos="0 0 -0.1" quat="0.707107 0 0.707107 0" type="box" size="0.1 0.008 0.008"/>
+            <body name="RF_FOOT" pos="0 0 -0.2" quat="1 0 0 0">
+              <inertial pos="0 0 0" mass="0.06" fullinertia="9.6e-06 9.6e-06 9.6e-06 0 0 0"/>
+              <geom name="RF_FOOT_collision_0" pos="0 0 0" quat="1 0 0 0" type="sphere" size="0.02"/>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="RH_hip" pos="-0.1805 -0.047 0" quat="1 0 0 0">
+        <joint name="RH_HAA" type="hinge" axis="1 0 0" range="-0.8028514559173915 0.8028514559173915"/>
+        <inertial pos="0.003875 -0.001622 4.2e-05" mass="0.595" fullinertia="0.000402747 0.000691123 0.000487919 -8.709e-06 2.97e-07 5.45e-07"/>
+        <geom name="RH_hip_collision_0" pos="0 0 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.046 0.02"/>
+        <body name="RH_thigh" pos="0 -0.0838 0" quat="1 0 0 0">
+          <joint name="RH_HFE" type="hinge" axis="0 1 0" range="-1.0471975511965976 4.1887902047863905"/>
+          <inertial pos="-0.003574 0.019529 -0.030323" mass="0.888" fullinertia="0.00525181 0.00500047 0.0011102 2.168e-06 0.000346889 2.8174e-05"/>
+          <geom name="RH_thigh_collision_0" pos="-0.015 0 -0.1" quat="0.670882 0 0.741564 0" type="box" size="0.1 0.015 0.017"/>
+          <geom name="RH_thigh_collision_1" pos="0 0.008 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.041 0.02"/>
+          <body name="RH_calf" pos="0 0 -0.2" quat="1 0 0 0">
+            <joint name="RH_KFE" type="hinge" axis="0 1 0" range="-2.6965336943312392 -0.9162978572970231"/>
+            <inertial pos="0.007105 -0.000239 -0.096933" mass="0.151" fullinertia="0.00234476 0.00236075 3.1158e-05 0 -0.000141275 0"/>
+            <geom name="RH_calf_collision_0" pos="0 0 -0.1" quat="0.707107 0 0.707107 0" type="box" size="0.1 0.008 0.008"/>
+            <body name="RH_FOOT" pos="0 0 -0.2" quat="1 0 0 0">
+              <inertial pos="0 0 0" mass="0.06" fullinertia="9.6e-06 9.6e-06 9.6e-06 0 0 0"/>
+              <geom name="RH_FOOT_collision_0" pos="0 0 0" quat="1 0 0 0" type="sphere" size="0.02"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <motor name="LF_HAA_motor" joint="LF_HAA" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="LF_HFE_motor" joint="LF_HFE" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="LF_KFE_motor" joint="LF_KFE" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="LH_HAA_motor" joint="LH_HAA" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="LH_HFE_motor" joint="LH_HFE" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="LH_KFE_motor" joint="LH_KFE" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="RF_HAA_motor" joint="RF_HAA" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="RF_HFE_motor" joint="RF_HFE" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="RF_KFE_motor" joint="RF_KFE" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="RH_HAA_motor" joint="RH_HAA" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="RH_HFE_motor" joint="RH_HFE" ctrlrange="-33.5 33.5" gear="1"/>
+    <motor name="RH_KFE_motor" joint="RH_KFE" ctrlrange="-33.5 33.5" gear="1"/>
+  </actuator>
+
+  <sensor>
+    <framequat name="imu_quat" objtype="site" objname="imu"/>
+    <gyro name="imu_gyro" site="imu"/>
+    <accelerometer name="imu_acc" site="imu"/>
+  </sensor>
+</mujoco>

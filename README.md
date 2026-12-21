@@ -27,14 +27,15 @@ legged_mujoco/
 │   ├── legged_interface/         # NMPC problem formulation (from legged_control)
 │   ├── legged_wbc/               # Weighted/Hierarchical WBC (qpOASES)
 │   ├── legged_estimation/        # linear KF + ground-truth ("cheater") estimator
-│   ├── legged_controller/        # SafetyChecker, TargetTrajectoriesCommand, GaitReceiver
+│   ├── legged_controller/        # SafetyChecker, TargetTrajectoriesCommand, GaitReceiver, LeggedControllerCore
+│   ├── legged_api/               # shared Observation/ControlCommand contracts
 │   └── sim/                      # MujocoSim wrapper
 ├── apps/
-│   ├── run_sim.cpp               # standalone 500 Hz control loop + 100 Hz MPC thread
-│   ├── run_pd_stand.cpp          # modular example app: MuJoCo + pure example_controller
+│   ├── run_sim.cpp               # thin shell: 500 Hz loop around LeggedControllerCore
 │   └── test_hoqp.cpp             # WBC hierarchical-QP test (gtest-free)
 ├── examples/
-│   └── solvers/                  # demo_{eigen,blasfeo,qpoases,hpipm_dense,hpipm_ocp,compare,pinocchio,self_collision}.cpp
+│   ├── modular_controller/       # standalone CMake reference project (own contracts/sim copy/config)
+│   └── solvers/                  # demo_{eigen,blasfeo,qpoases,hipipm_dense,hipipm_ocp,compare,pinocchio,self_collision}.cpp
 ├── config/
 │   ├── a1/                       # task.info, reference.info, gait.info
 │   ├── go1/                      # Go1 params (model conversion needed to switch)
@@ -66,12 +67,16 @@ cmake --build build -j4
 source scripts/env.sh
 
 # 4) Run
-./build/apps/run_pd_stand 1500               # modular example: PD stand 3 s (add view for GUI)
 ./build/apps/run_sim 2500                   # stand 5 s
 ./build/apps/run_sim 1500 trot 0 0 0         # trot in place
 ./build/apps/run_sim 3000 trot 0.3 0 0       # forward 0.3 m/s
 ./build/apps/run_sim 3000 trot 0.3 0 0 gt    # ground-truth estimator
 ./build/apps/test_hoqp                       # WBC QP test
+
+# Standalone modular example project (independent CMake build under examples/modular_controller)
+cmake -S examples/modular_controller -B examples/modular_controller/build
+cmake --build examples/modular_controller/build -j4
+./examples/modular_controller/build/run_pd_stand 1500    # PD stand 3 s (append view for GUI)
 
 # Full-stack modular core: run_sim delegates all algorithm/planner/solver logic to LeggedControllerCore
 ./build/apps/run_sim 3000 trot 0.3 0 0 view

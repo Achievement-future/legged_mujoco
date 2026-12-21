@@ -38,13 +38,13 @@ legged_mujoco/
 │   ├── legged_estimation/       # StateEstimateBase / LinearKalmanFilter / FromGroundTruthEstimate
 │   ├── legged_api/              # 公共契约 Observation / ControlCommand（header-only）
 │   ├── legged_controller/       # SafetyChecker / TargetTrajectoriesCommand / GaitReceiver + LeggedControllerCore
-│   ├── example_controller/      # 模块化开发模板（纯算法库，PD 站立控制器）
 │   └── sim/                     # MujocoSim（加载/状态/接触/力矩）+ MujocoViewer（原生 simulate UI 封装）
 ├── apps/
-│   ├── run_sim.cpp              # 独立 500Hz 控制循环 + 100Hz MPC 线程（主程序）
-│   ├── run_pd_stand.cpp         # 模块化示例 app（MuJoCo + example_controller）
+│   ├── run_sim.cpp              # 薄壳：500Hz 控制循环 + 100Hz MPC 线程（算法在 LeggedControllerCore）
 │   └── test_hoqp.cpp            # WBC HoQp 独立测试（无 gtest）
-├── examples/solvers/            # Eigen/BLASFEO/HPIPM/qpOASES/Pinocchio/coal 可运行 demo
+├── examples/
+│   ├── modular_controller/      # 独立参考工程（自带 CMake/契约/平台层拷贝/config，不依赖 src/）
+│   └── solvers/                 # Eigen/BLASFEO/HPIPM/qpOASES/Pinocchio/coal 可运行 demo
 ├── config/
 │   ├── a1/                      # task.info / reference.info / gait.info（默认 A1）
 │   ├── go1/                     # Go1 参数（待切换模型）
@@ -153,8 +153,10 @@ run_sim <steps> [gait] [vx] [vy] [wz] [gt] [view]
 ```bash
 source scripts/env.sh          # 每个新终端只需执行一次
 
-# 最小模块化示例（PD 站立 3 秒；加 view 打开原生窗口）
-./build/apps/run_pd_stand 1500
+# 独立模块化示例工程（单独 CMake 配置/编译，PD 站立 3 秒；加 view 打开原生窗口）
+cmake -S examples/modular_controller -B examples/modular_controller/build
+cmake --build examples/modular_controller/build -j4
+./examples/modular_controller/build/run_pd_stand 1500
 
 # 站立 5 秒
 ./build/apps/run_sim 2500

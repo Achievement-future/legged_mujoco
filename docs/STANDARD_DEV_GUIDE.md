@@ -20,8 +20,9 @@
 **目标**：为 A1 增加一个独立、轻量的“关节空间 PD 站立保持”控制器，用于硬件/仿真初期调试、作为后续复杂控制器的 fallback。
 
 **约束与边界**：
-- 机器人本体/动力学/摩擦/接触/IMU/环境 **全部复用** 现有 `MujocoSim` + `config/assets/a1.{urdf,xml}`；
-- 原生 MuJoCo `simulate` 窗口/日志/机器人默认参数 **复用** 现有 `MujocoViewer` 与 `config/a1/reference.info`；
+- 机器人本体/动力学/摩擦/接触/IMU/环境 **复用** 通用 MuJoCo 平台层（本独立示例内带一份 `MujocoSim`/`MujocoViewer` 本地拷贝）与 `config/assets/a1.xml`；
+- 原生 MuJoCo `simulate` 窗口/日志/机器人默认参数沿用同一标准约定与独立的 `config/a1/reference.info`；
+- 整个示例做成 **独立 CMake 工程** 放在 `examples/modular_controller/`，自行配置/编译/运行，不引用根工程 `src/` 与 `apps/` 的任何代码；
 - 控制器算法必须是**纯 C++ 模块**，不依赖 MuJoCo / OCS2 / GLFW / ROS，方便单元测试与迁移到真机；
 - 控制器输入是预处理后的传感器观测，输出是平台层可直接执行的关节指令；
 - 支持命令行可调 `kp/kd`、可选 `view` 窗口、500Hz 实时循环、基础安全保护、日志落盘。
@@ -29,27 +30,36 @@
 ### 1.2 最终模块结构
 
 ```
-src/legged_api/                               # 公共接口层（header-only，仅 Eigen）
-├── CMakeLists.txt
-└── include/legged_api/{Observation.h, ControlCommand.h}
-src/example_controller/                       # 纯算法库（依赖 legged_api / Eigen）
-├── CMakeLists.txt
-├── include/example_controller/
-│   ├── Observation.h                         # alias -> legged_api/Observation.h（向后兼容）
-│   ├── ControlCommand.h                      # alias -> legged_api/ControlCommand.h
-│   └── JointPdStandController.h              # 控制器接口/配置
-└── src/JointPdStandController.cpp            # 纯算法实现（PD + 限幅）
-apps/run_pd_stand.cpp                         # 薄壳：平台适配 + 主循环（可直接复制模板）
+examples/modular_controller/                  # 独立 CMake 工程（不引用根工程 src/、apps/）
+├── CMakeLists.txt                            # 仅 find Eigen3 / mujoco / glfw3 + libsimulate.a
+├── README.md
+├── include/
+│   ├── example_controller/                   # 纯算法模块头文件（仅 Eigen）
+│   │   ├── Observation.h                     # 平台无关输入契约（本独立工程自带）
+│   │   ├── ControlCommand.h                  # 平台无关输出契约（本独立工程自带）
+│   │   └── JointPdStandController.h          # 控制器接口/配置
+│   └── sim/                                  # 通用 MuJoCo 平台层（本地拷贝）
+│       ├── MujocoSim.h
+│       └── MujocoViewer.h
+├── src/
+│   ├── JointPdStandController.cpp            # 纯算法实现（PD + 限幅，仅 Eigen）
+│   ├── MujocoSim.cpp
+│   └── MujocoViewer.cpp
+├── app/run_pd_stand.cpp                      # 薄壳：平台适配 + 主循环 + 本地配置解析
+└── config/                                   # 独立机器人配置/模型
+    ├── a1/reference.info                     # defaultJointState（app 内极简解析，无 OCS2 依赖）
+    └── assets/a1.xml
 ```
 
 依赖关系（单向、清晰）：
 
 ```
-run_pd_stand (app) ──► example_controller ──► legged_api (Eigen)
-        │
-        ├──► sim (MujocoSim + 可选 MujocoViewer)
-        └──► ocs2_core (仅用 loadData 读取 reference.info 的 defaultJointState)
+examples/modular_controller (独立 CMake 工程)
+  run_pd_stand (app) ──► example_controller (纯算法库，仅 Eigen3::Eigen)
+          ├──► standalone_sim (MujocoSim + 可选 MujocoViewer；Eigen/MuJoCo/GLFW/libsimulate.a)
+          └──► 本地 config/a1/reference.info（app 内 loadDefaultJointState 解析，不依赖 OCS2）
 
+根工程完整栈（独立于上面的示例）：
 run_sim (app) ──► legged_controller (LeggedControllerCore + 目标/步态/安全) ──► legged_api
                         ├──► legged_interface (OCS2 OCP; self-collision via coal/pinocchio)
                         ├──► legged_estimation (Eigen + Pinocchio KF/GT)
@@ -75,7 +85,7 @@ struct Observation {
 ```
 规范要点：
 * 所有 **坐标/顺序约定** 写进注释并在实现中保持：关节顺序 `LF_HAA/HFE/KFE, LH,..., RF,..., RH...`；四元数 `(w,x,y,z)`；角速度机体系；加速度是“比力”（与 KF/原 `LeggedHWSim` 一致）；接触顺序 `LF,LH,RF,RH`。
-* `Observation` 是**预处理后的数据**（唯一定义在 `src/legged_api/Observation.h`，`example_controller/Observation.h` 仅做别名转发）：传感器原始数据到该结构的转换属于平台适配/预处理层（`run_pd_stand.cpp` 的 `makeObservation`，或 `LeggedControllerCore::updateStateEstimation`）。
+* `Observation` 是**预处理后的数据**：独立示例中定义在 `examples/modular_controller/include/example_controller/Observation.h`（命名空间 `legged::example`，与根工程完整栈的 `src/legged_api/Observation.h` 完全解耦、字段约定保持一致）；传感器原始数据到该结构的转换属于平台适配/预处理层（`examples/modular_controller/app/run_pd_stand.cpp` 的 `makeObservation`，或 `LeggedControllerCore::updateStateEstimation`）。
 * 新控制器如果需要额外量（例如足端里程计、接触力、估计基座位置），优先扩展本结构或另建 controller-specific `Observation`，**不要** 在算法类里直接 `#include <mujoco/...>` 或读全局变量。
 
 #### （2）`ControlCommand.h`：算法输出契约
@@ -118,19 +128,19 @@ cmd.jointTorque(i) = clamp(kp * (targetJointPosition_(i) - obs.jointPosition(i))
                            - kd * obs.jointVelocity(i), -torqueLimit, torqueLimit);
 ```
 工程规范：
-* **纯算法库**：`src/example_controller/CMakeLists.txt` 只 `target_link_libraries(... PUBLIC legged_api Eigen3::Eigen)`。没有 MuJoCo/OCS2/GLFW/Boost 头文件。
+* **纯算法库**：`examples/modular_controller/CMakeLists.txt` 中 `example_controller` 目标只 `target_link_libraries(... PUBLIC Eigen3::Eigen)`。没有 MuJoCo/OCS2/GLFW/Boost 头文件，也不引用根工程 `src/`。
 * **生命周期清晰**：`reset(obs)` 初始化内部状态；`update(obs, dt)` 无副作用/不阻塞；输入维度不匹配抛 `std::invalid_argument`（快速失败）。
 * **参数可配置**：通过构造函数传入 `Config` 结构体，不在实现里写魔法常数；配置加载留在 app/配置层。
-* **可单元测试**：`Observation` 手动构造即可测试 `update` 的力矩计算/限幅；无需启动 MuJoCo。对应 `apps/test_hoqp.cpp` 的无 gtest 风格可写 `apps/test_example_controller.cpp`。
+* **可单元测试**：`Observation` 手动构造即可测试 `update` 的力矩计算/限幅；无需启动 MuJoCo。可在独立工程内新增 `tests/test_example_controller.cpp`（无 gtest 风格参考 `apps/test_hoqp.cpp`）。
 * **安全性**：输出限幅；`run_pd_stand.cpp` 再加姿态/高度安全守卫。
 
-#### （4）`apps/run_pd_stand.cpp`：薄壳（Composition Root）
+#### （4）`examples/modular_controller/app/run_pd_stand.cpp`：薄壳（Composition Root）
 
-按标准顺序阅读该文件（约 180 行）：
+按标准顺序阅读该文件（约 230 行）：
 
 1. **参数解析**：`run_pd_stand <steps> [kp] [kd] [view]`；`steps<=0` 持续运行；默认 `kp=40, kd=1.5`。
 2. **日志重定向**：所有 stdout/stderr 写到 `log/run_pd_stand_<时间戳>.log`，更新 `log/latest.log` 符号链接；终端只打印日志路径（与 `run_sim` 同一标准约定）。
-3. **配置加载**：复用 `config/a1/reference.info` 的 `defaultJointState`（`ocs2::loadData::loadEigenMatrix`，隐藏 Boost/property_tree 细节）。
+3. **配置加载**：读取本地 `config/a1/reference.info` 的 `defaultJointState`（app 内极简 `loadDefaultJointState` 解析 `(i,0) value` 行，无 OCS2/Boost 依赖）。
 4. **平台初始化**：
    ```cpp
    MujocoSim sim(mjcfFile, jointNames, 0.3208);
@@ -149,19 +159,25 @@ cmd.jointTorque(i) = clamp(kp * (targetJointPosition_(i) - obs.jointPosition(i))
    * 每 250 步打印 base 位置/姿态/接触/max|tau|；简单安全守卫（base 过低或俯仰角过大时停止）。
 8. **退出**：打印 Done；viewer 析构安全关闭（`MujocoViewer` 内部 `Simulate::exitrequest` + join）。
 
-### 1.4 构建、运行与预期结果
+### 1.4 构建、运行与预期结果（独立工程）
+
+本示例是 `examples/modular_controller/` 下的**独立 CMake 工程**，不参与根工程 `build/`，也不依赖根工程 `src/`/`apps/`；
+只复用根目录 `third_party/install` 里的通用库（MuJoCo/GLFW/Eigen/`libsimulate.a`，可用 `-DMODULAR_VENDOR_PREFIX=...` 覆盖）。
 
 ```bash
 cd legged_mujoco
 source scripts/env.sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build -j4 --target run_pd_stand
+# 若无 third_party/install，先在根目录执行一次 bash scripts/build_thirdparty.sh
+
+# 独立配置 + 编译（产物在 examples/modular_controller/build/）
+cmake -S examples/modular_controller -B examples/modular_controller/build
+cmake --build examples/modular_controller/build -j4
 
 # 无窗口 3 秒
-./build/apps/run_pd_stand 1500
-cat log/latest.log
+./examples/modular_controller/build/run_pd_stand 1500
+cat examples/modular_controller/log/latest.log
 # 原生 MuJoCo 窗口（WSL2 下 env.sh 已自动设置 LIBGL_ALWAYS_SOFTWARE=1）
-./build/apps/run_pd_stand 1500 60 2.0 view
+./examples/modular_controller/build/run_pd_stand 1500 60 2.0 view
 ```
 实测（`kp=40, kd=1.5`，3 秒）：base 高度稳定在 ≈0.313 m（初始 0.3208，轻微静 sag），pitch/roll ≈0.02~0.04 rad，
 四足持续接触 `1111`，max|tau| ≈6.8 N·m（远低于 33.5 限幅）。这说明模块边界工作正常，且是一个真实可用的
@@ -169,6 +185,7 @@ cat log/latest.log
 
 ### 1.5 这个示例教给我们的模块化开发结论
 
+* **示例是独立工程**：`examples/modular_controller/` 自带 CMake、契约头文件、平台层拷贝与配置，不混入根工程 `src/`/`apps/`，可直接整体复制为新项目；
 * **算法层不依赖平台**：`example_controller` 可以独立编译/测试，未来迁到真机或 ROS2 只需换 app/预处理层；
 * **平台层通用可复用**：`MujocoSim`/`MujocoViewer` 不因算法改变；
 * **app 只做编排**：参数→日志→配置→平台→算法→循环→安全→退出；
@@ -411,18 +428,18 @@ for (int step=0; (steps<=0 || step<steps) && controllerRunning; ++step) {
 | 关注点 | `run_sim.cpp`（完整栈） | `run_pd_stand.cpp`（最小模块化示例） |
 |---|---|---|
 | 平台层 | `MujocoSim` + 可选 `MujocoViewer` | 相同复用 |
-| 算法 | `LeggedControllerCore` 内部：`LeggedInterface/SqpMpc` + `KalmanFilterEstimate` + `WeightedWbc` + `SafetyChecker` + `TargetTrajectoriesCommand/GaitReceiver` | `JointPdStandController`（`src/example_controller`） |
-| 配置 | `config/a1/{task,reference,gait}.info` | `config/a1/reference.info`（defaultJointState）+ CLI kp/kd |
-| 观测预处理 | `run_sim` 的 `makeObservation` → `LeggedControllerCore::updateStateEstimation` | `run_pd_stand` 的 `makeObservation`（同一 `legged_api::Observation` 字段约定可复用） |
+| 算法 | `LeggedControllerCore` 内部：`LeggedInterface/SqpMpc` + `KalmanFilterEstimate` + `WeightedWbc` + `SafetyChecker` + `TargetTrajectoriesCommand/GaitReceiver` | `examples/modular_controller` 的 `JointPdStandController`（独立工程，仅 Eigen） |
+| 配置 | `config/a1/{task,reference,gait}.info` | `examples/modular_controller/config/a1/reference.info`（defaultJointState）+ CLI kp/kd |
+| 观测预处理 | `run_sim` 的 `makeObservation` → `LeggedControllerCore::updateStateEstimation` | `run_pd_stand` 的 `makeObservation`（字段约定与 `legged_api::Observation` 一致，但独立定义） |
 | 输出 | `ControlCommand`（`kp=0,kd=3,ff=WBC torque`）→ app 统一 hybrid 公式 | `ControlCommand.jointTorque`（PD 计算+限幅） |
 | 并发 | MPC 后台线程（仿真步 100Hz 触发） | 无后台线程（纯 500Hz 单线程） |
-| 日志 | `log/run_sim_*.log` + `log/sqp/` + `log/cppad/` | `log/run_pd_stand_*.log` |
+| 日志 | `log/run_sim_*.log` + `log/sqp/` + `log/cppad/` | `examples/modular_controller/log/run_pd_stand_*.log` |
 | 安全 | `SafetyChecker` | 简单高度/俯仰守卫 |
-| 代码规模 | ~405 行（汇集完整栈） | 算法库 ~60 行 + app ~180 行 |
+| 代码规模 | app 薄壳 ~220 行 + core ~450 行 | 算法库 ~60 行 + app ~230 行 |
 
 **从示例到完整栈的演进已经落地**：`JointPdStandController` ↔ `LeggedControllerCore` 是同一接口模式（`Observation → ControlCommand`）的两个实现；
 `run_sim.cpp` 与 `run_pd_stand.cpp` 都是薄壳，只做 `Observation(sensor) -> core.update(obs, dt) -> ControlCommand -> MujocoSim.step()`。
-后续新算法既可以复制 `example_controller` 的轻量模式，也可以复制 `LeggedControllerCore` 的完整栈模式。
+后续新算法既可以整体复制 `examples/modular_controller` 的独立轻量工程，也可以复制 `LeggedControllerCore` 的完整栈模式。
 
 ---
 
@@ -439,11 +456,11 @@ apps/                       组合根/薄壳：CLI、日志、平台↔算法连
  │                       ├──► src/legged_estimation (Eigen + Pinocchio KF/GT)
  │                       ├──► src/legged_wbc (qpOASES QP)
  │                       └──► third_party/ocs2 (OCS2 + SQP/HPIPM/BLASFEO)
- ├── depends on ──► src/legged_api
- └── depends on ──► src/example_controller (示例纯算法库；legged_api/Eigen)
+ └── depends on ──► src/legged_api
 third_party/ocs2/*           算法/求解器基础库（OCS2/SQP/HPIPM/BLASFEO、self-collision/coal、pinocchio 接口）
 third_party/install|src      第三方依赖（基础设施，算法开发不改）
 examples/solvers/            各库直接可运行示例（Eigen/BLASFEO/HPIPM/qpOASES/Pinocchio/coal）
+examples/modular_controller/ 独立参考工程（自带 CMake/契约/平台层拷贝/配置；不依赖根 src/、apps/）
 ```
 **禁止反向依赖**：算法库不得 include `sim`/GLFW/MuJoCo/应用层；`sim` 不 include OCS2/Eigen 算法模块（除 Eigen 基础类型）；
 `legged_estimation` 不依赖 `legged_wbc` 等。CMake 用 `PUBLIC/PRIVATE` 明确接口边界。
@@ -458,7 +475,7 @@ examples/solvers/            各库直接可运行示例（Eigen/BLASFEO/HPIPM/q
 | `legged_wbc` | 全身控制 QP（加权/分层） | desired state/input + measured rbd → 42维解 → tau | 中（改任务/权重/QP） |
 | `legged_estimation` | 状态估计（KF/真值） | q/dq/IMU/contacts → `rbdState` | 中（改估计器/噪声） |
 | `legged_controller` | 目标轨迹/步态/安全 + **`LeggedControllerCore` 全栈算法编排** | `Observation` + cmdVel/gait → `ControlCommand`；内部 MPC 线程 | 中（扩展/换算法） |
-| `example_controller` | 最小模块化控制器模板（PD 站立） | `Observation` → `ControlCommand` | 模板参考/新算法起点 |
+| `examples/modular_controller` | 独立最小模块化控制器参考工程（PD 站立） | `Observation` → `ControlCommand` | 模板参考/新算法起点 |
 | `apps/` | 组合根/运行入口 | CLI/config → 完成一次运行 | 高（新实验/新入口） |
 | `examples/solvers` | 求解器/线性代数学习 demo | 固定小问题 → 结果打印 | 低 |
 
@@ -522,7 +539,7 @@ done
 
 ### 阶段 1：选择模块层级与依赖方向
 按任务类型决策（见 §5 配方表）：
-- 新独立控制律/策略（PD/CPG/RL/自定义 MPC）→ 新建 `src/<your_controller>` 纯算法库 + `apps/run_<name>.cpp`（照抄 `example_controller` / `run_pd_stand` 模板）；
+- 新独立控制律/策略（PD/CPG/RL/自定义 MPC）→ 复制整个 `examples/modular_controller` 为 `examples/<your_project>`（独立 CMake 工程，纯算法库 + 薄壳 app；不要放进根工程 `src/`）；
 - 改现有 NMPC 问题 → 改 `legged_interface`（OCP/约束/代价/reference/gait）；
 - 改 WBC → 新增 `WbcBase` 子类或改任务权重（`legged_wbc`）；
 - 改估计器 → 新 `StateEstimateBase` 子类（`legged_estimation`）；
@@ -556,7 +573,7 @@ src/<module>/
 * 保证 `defaultJointState` 与 MJCF 初始 base 高度匹配（A1 0.3208），`kalmanFilter.footRadius` 与足球半径一致（0.02）。
 
 ### 阶段 5：集成到薄壳应用
-复制 `apps/run_pd_stand.cpp`（轻量纯算法）或 `apps/run_sim.cpp`（完整栈，逻辑委托给 `LeggedControllerCore`）的薄壳骨架，按顺序实现：
+复制 `examples/modular_controller/`（轻量独立工程）或 `apps/run_sim.cpp`（完整栈，逻辑委托给 `LeggedControllerCore`）的薄壳骨架，按顺序实现：
 1. CLI/配置文件解析 + 帮助信息；
 2. 日志初始化（`log/<app>_<timestamp>.log` + `latest.log`，`dup2` 捕获 stdout/stderr）；
 3. 平台初始化（`MujocoSim` 加载模型/reset；可选 `MujocoViewer` 带 `#ifdef` 保护）；
@@ -564,13 +581,13 @@ src/<module>/
 5. 循环：节拍控制 → 传感器预处理 → `update` → 输出限幅/安全 → 平台执行（viewer 锁）→ 60Hz `viewer->sync()` → 节流日志；
 6. 后台线程（若有）：与主循环共享数据用 mutex/condition_variable/atomic，退出置停止标志并 `join`；
 7. 退出清理：按 RAII 顺序析构 viewer/sim/线程；无泄漏/悬空引用；
-8. `apps/CMakeLists.txt` 添加目标，链接最小集合（算法库 + `sim` + 真正需要的库）；
+8. 独立示例在 `examples/modular_controller/CMakeLists.txt` 添加目标（根工程 app 在 `apps/CMakeLists.txt`），链接最小集合（算法库 + 平台库 + 真正需要的库）；
 9. 编译选项沿用项目风格（C++17；OCS2/算法库如需要可加 `${OCS2_CXX_FLAGS}/${OCS2_PINOCCHIO_FLAGS}`）。
 
 ### 阶段 6：调试与验证工作流（标准顺序）
 1. **编译**：`source scripts/env.sh; cmake --build build -j4 --target <app>`；
 2. **headless + 最简模式**（新控制器先单测/小步数；完整栈先 `gt`）：
-   `./build/apps/run_pd_stand 500` / `./build/apps/run_sim 1000 trot 0.3 0 0 gt`；
+   `./examples/modular_controller/build/run_pd_stand 500` / `./build/apps/run_sim 1000 trot 0.3 0 0 gt`；
 3. 看 `log/latest.log`：确认无 ERROR/Safety/异常；检查输出指标与验收标准；
 4. 打开**原生 viewer**：`... view`（WSL2 由 `scripts/env.sh` 自动软渲染）；看姿态/接触/步态/抖动；
 5. **KF 模式**（完整栈去掉 `gt`）验证估计器：比较 `est_pos` 与真值；必要时调 `task.info` 噪声；
@@ -600,13 +617,13 @@ src/<module>/
 
 | 任务 | 主要改动位置 | 配置 | 验证 |
 |---|---|---|---|
-| 全新独立控制律（PD/CPG/RL/自写 MPC） | 新建 `src/<name>` + `apps/run_<name>.cpp`（模板 `example_controller`/`run_pd_stand`） | 自带 `Config` 结构/文件 | 单测 + `run_<name> 1500 view` |
+| 全新独立控制律（PD/CPG/RL/自写 MPC） | 复制 `examples/modular_controller` 为 `examples/<name>`（独立工程） | 自带 `Config` 结构/文件 | 独立构建 + 单测 + `run_<name> 1500 view` |
 | 改站立高度/速度/步态 | `config/a1/{reference,gait}.info` | `comHeight`、`defaultJointState`、`gait.info` 模板、`swing_trajectory_config` | `run_sim 1000 trot 0.3 0 0 gt` 日志/窗口 |
 | 改 NMPC 权重/约束参数 | `config/a1/task.info`（`Q/R`、torque/friction/weight/selfCollision） | 直接改 `.info` | 对比接触/base/benchmark |
 | 加新代价/约束（OCS2） | `src/legged_interface/.../LeggedInterface.cpp`（`setupOptimalControlProblem`）+ 新类（继承 `StateInputCost`/`StateInputConstraint`） | `task.info` 加参数；注意 CppAD 缓存 `log/cppad/a1`（删掉重编或 `recompileLibrariesCppAd=true`） | headless `gt` 先验证 |
 | 改 WBC 任务/权重/分层 | `src/legged_wbc/{include,src}`（`WbcBase::formulate*Task`/`WeightedWbc`/`HierarchicalWbc`/`HoQp`） | `task.info` 的 `weight`/`swingLegTask`/`torqueLimitsTask` | `test_hoqp` + `run_sim ... gt` + 对比 max|tau|/姿态 |
 | 改状态估计器 | `src/legged_estimation/*`（继承 `StateEstimateBase`）或 `run_sim` 选择分支 | `task.info` `kalmanFilter.*` | `gt` vs KF 对比 `est_pos`/姿态 |
-| 改机器人 | `config/assets/<robot>.{urdf,xml}`、`config/<robot>/*.info`、app/sim 中关节名与足端前缀 | `defaultJointState`、`baseHeight`、`contactNames3DoF`、`torqueLimitsTask` | `run_sim 2500`、`run_pd_stand` 站立回归 |
+| 改机器人 | `config/assets/<robot>.{urdf,xml}`、`config/<robot>/*.info`（独立示例用 `examples/modular_controller/config/`）、app/sim 中关节名与足端前缀 | `defaultJointState`、`baseHeight`、`contactNames3DoF`、`torqueLimitsTask` | `run_sim 2500`、独立示例 `run_pd_stand` 站立回归 |
 | 接真实传感器/真机 | 替换 app 里的 `makeObservation`/`updateStateEstimation` 与执行层（新 HardwareInterface），算法库不动 | 硬件配置 | 先硬件在环/安全限幅/急停 |
 | 新步态 | `config/a1/gait.info` + `GaitReceiver::setGait` / `SwingTrajectoryPlanner` | gait 模板 | `run_sim 1500 <gait> ...` 看接触序列 |
 | 新日志/分析 | app 日志重定向/每 N 步输出；分析 `log/latest.log`/`log/sqp/*` | — | 确认日志在 `log/` |
@@ -620,8 +637,11 @@ src/<module>/
 每次改动后至少运行（先 `source scripts/env.sh`）：
 
 ```bash
-# 1) 构建（算法/示例/app）
+# 1) 构建（根工程算法/app）
 cmake --build build -j4
+# 1b) 独立示例工程（examples/modular_controller）
+cmake -S examples/modular_controller -B examples/modular_controller/build
+cmake --build examples/modular_controller/build -j4
 
 # 2) 单元测试/演示
 ./build/apps/test_hoqp
@@ -630,8 +650,8 @@ cmake --build build -j4
 ./build/examples/demo_pinocchio
 ./build/examples/demo_self_collision
 
-# 3) 最小模块化示例（PD 站立 3s）
-./build/apps/run_pd_stand 1500
+# 3) 独立模块化示例（PD 站立 3s）
+./examples/modular_controller/build/run_pd_stand 1500
 
 # 4) 完整栈 headless 回归
 ./build/apps/run_sim 2500                       # 站立 5s
@@ -640,10 +660,10 @@ cmake --build build -j4
 ./build/apps/run_sim 1500 hier                   # HierarchicalWbc 路径（HoQp/qpOASES）
 
 # 5) 可视化（WSL2 由 env.sh 自动软渲染）
-./build/apps/run_pd_stand 1500 view
+./examples/modular_controller/build/run_pd_stand 1500 view
 ./build/apps/run_sim 3000 trot 0.3 0 0 view
 ```
-验收参考：`run_pd_stand` 站立 base_z≈0.31m、接触 1111；`run_sim` 站立 base_z≈0.33m、四足 1111、SQP 平均 <10ms/次；
+验收参考：独立示例 `run_pd_stand` 站立 base_z≈0.31m、接触 1111；`run_sim` 站立 base_z≈0.33m、四足 1111、SQP 平均 <10ms/次；
 `run_sim trot 0.3` 5.5s 约前进 1.5m、姿态稳定；日志无 `ERROR`/`Safety check failed`。
 
 ---
@@ -657,7 +677,7 @@ cmake --build build -j4
 | 站立塌陷/发散 | `defaultJointState` vs MJCF baseHeight；kp/kd/dt；`torqueLimit`/`ctrlrange`；摩擦；先 headless 再 viewer；完整栈先 `gt` |
 | MPC 策略不更新/滞后 | 检查 `mpcPeriodSteps`、`requestMpcSolve`、`advanceMpc` 线程是否异常/退出；查看 `log/latest.log` 中 MPC error；预算是否超过 10ms |
 | Viewer 卡顿/退出异常 | 是否 `source scripts/env.sh`（WSL 软渲染）；锁范围是否只包 step；是否在 headless 构建中请求 view |
-| 日志没有内容/写到别处 | 是否在项目根 `log/`；`run_sim` 启动后终端只打印路径；`latest.log` 指向当前 run |
+| 日志没有内容/写到别处 | 根工程在 `log/`；独立示例在 `examples/modular_controller/log/`；启动后终端只打印路径；`latest.log` 指向当前 run |
 | CppAD 报错/用了旧模型 | 删 `log/cppad/a1` 或设 `recompileLibrariesCppAd true`；检查 modelFolderCppAd 覆盖逻辑 |
 | 新机器人走路/站立异常 | 检查 URDF/MJCF 关节限位/inertia/torque、jointNames 顺序、contact 名字、足端碰撞 geom 前缀、`reference.info` 参数 |
 
@@ -665,8 +685,8 @@ cmake --build build -j4
 
 ## 8. 结语：标准参考的最小公式
 
-> **一个模块 = 清晰的输入/输出契约 + 独立可测的算法库 + 最小编译依赖；**
+> **一个模块 = 清晰的输入/输出契约 + 独立可测的算法库 + 最小编译依赖；**（独立示例不混入根 `src/`）
 > **一个应用 = 配置/日志/平台/算法组装 + 确定性时序 + 安全/退出；**
 > **一个改动 = 验收标准 + headless/GT 基线 + viewer/回归验证 + 文档/提交。**
 
-先用 §1 的 `run_pd_stand` 模板快速复制一个自己的新控制器，跑通“观测→控制器→力矩→仿真→日志/窗口”闭环；再按 §4 接入 OCS2/WBC/KF（或直接扩展为新栈），即可在不破坏现有 `run_sim` 参考实现的前提下持续演进。
+先整体复制 §1 的独立工程 `examples/modular_controller` 来开发自己的新控制器，跑通“观测→控制器→力矩→仿真→日志/窗口”闭环；再按 §4 接入 OCS2/WBC/KF（或直接扩展为新栈），即可在不破坏现有 `run_sim` 参考实现的前提下持续演进。

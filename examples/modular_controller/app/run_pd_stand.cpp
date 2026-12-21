@@ -1,12 +1,12 @@
-// Minimal modular-controller example app:
+// Standalone modular-controller example app:
 //   MuJoCo platform layer (MujocoSim/MujocoViewer)  <-->  pure algorithm module (example_controller)
-// Run: ./build/apps/run_pd_stand <steps> [kp] [kd] [view]
+// This project is self-contained under examples/modular_controller and does not use the
+// parent repository's src/ or apps/ code. Only Eigen, MuJoCo and optional GLFW are linked.
+// Run: ./examples/modular_controller/build/run_pd_stand <steps> [kp] [kd] [view]
 #include <example_controller/JointPdStandController.h>
 
-#include <ocs2_core/misc/LoadData.h>
-
 #include <sim/MujocoSim.h>
-#ifdef LEGGED_MUJOCO_WITH_VIEWER
+#ifdef MODULAR_WITH_VIEWER
 #include <sim/MujocoViewer.h>
 #endif
 
@@ -19,9 +19,11 @@
 #include <ctime>
 #include <fcntl.h>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <stdexcept>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -30,6 +32,51 @@ using namespace legged;
 using namespace legged::example;
 
 namespace {
+
+// Minimal reader for the defaultJointState block of reference.info:
+//   defaultJointState
+//   {
+//      (0,0)  -0.20   ; LF_HAA
+//      ...
+//   }
+Eigen::VectorXd loadDefaultJointState(const std::string& refFile, int expectedSize) {
+  std::ifstream in(refFile);
+  if (!in) {
+    throw std::runtime_error("Cannot open reference file: " + refFile);
+  }
+  Eigen::VectorXd q = Eigen::VectorXd::Zero(expectedSize);
+  std::string line;
+  bool inBlock = false;
+  int found = 0;
+  while (std::getline(in, line)) {
+    if (!inBlock) {
+      if (line.find("defaultJointState") != std::string::npos) {
+        inBlock = true;
+      }
+      continue;
+    }
+    const auto lparen = line.find('(');
+    const auto comma = line.find(',', lparen == std::string::npos ? 0 : lparen);
+    const auto rparen = line.find(')', comma == std::string::npos ? 0 : comma);
+    if (lparen != std::string::npos && comma != std::string::npos && rparen != std::string::npos) {
+      const int idx = std::stoi(line.substr(lparen + 1, comma - lparen - 1));
+      const double value = std::stod(line.substr(rparen + 1));
+      if (idx >= 0 && idx < expectedSize) {
+        q(idx) = value;
+        ++found;
+      }
+      continue;
+    }
+    if (line.find('}') != std::string::npos) {
+      break;
+    }
+  }
+  if (found != expectedSize) {
+    throw std::runtime_error("defaultJointState parse error in " + refFile + " (found " +
+                             std::to_string(found) + " of " + std::to_string(expectedSize) + ")");
+  }
+  return q;
+}
 
 double rpyFromQuatRad(double qw, double qx, double qy, double qz, int which) {
   const Eigen::Quaterniond q(qw, qx, qy, qz);
@@ -82,7 +129,7 @@ int main(int argc, char** argv) {
   if (positional.size() > 1) kp = std::stod(positional[1]);
   if (positional.size() > 2) kd = std::stod(positional[2]);
 
-  const std::string projectDir = LEGGED_MUJOCO_SOURCE_DIR;
+  const std::string projectDir = MODULAR_CONTROLLER_SOURCE_DIR;
   redirectOutputToLog(projectDir, "run_pd_stand");
 
   const std::string refFile = projectDir + "/config/a1/reference.info";
@@ -90,15 +137,14 @@ int main(int argc, char** argv) {
   const std::vector<std::string> jointNames{"LF_HAA", "LF_HFE", "LF_KFE", "LH_HAA", "LH_HFE", "LH_KFE",
                                              "RF_HAA", "RF_HFE", "RF_KFE", "RH_HAA", "RH_HFE", "RH_KFE"};
 
-  // ---- Configuration / robot defaults (reuse existing reference.info) ----
-  Eigen::VectorXd defaultJointPosition = Eigen::VectorXd::Zero(12);
-  ocs2::loadData::loadEigenMatrix(refFile, "defaultJointState", defaultJointPosition);
+  // ---- Configuration / robot defaults (local copy of reference.info) ----
+  const Eigen::VectorXd defaultJointPosition = loadDefaultJointState(refFile, 12);
 
   // ---- Platform layer: MuJoCo simulation (+ optional native viewer) ----
   MujocoSim sim(mjcfFile, jointNames, 0.3208);
   sim.reset(defaultJointPosition);
   const double dt = sim.timestep();
-#ifdef LEGGED_MUJOCO_WITH_VIEWER
+#ifdef MODULAR_WITH_VIEWER
   std::unique_ptr<MujocoViewer> viewer;
   if (useViewer) viewer = std::make_unique<MujocoViewer>(sim.modelPtr(), sim.dataPtr(), mjcfFile);
 #endif
@@ -149,7 +195,7 @@ int main(int argc, char** argv) {
       tauCommand(i) = std::clamp(tauCommand(i), -config.torqueLimit, config.torqueLimit);
       maxAbsTorque = std::max(maxAbsTorque, std::abs(tauCommand(i)));
     }
-#ifdef LEGGED_MUJOCO_WITH_VIEWER
+#ifdef MODULAR_WITH_VIEWER
     if (viewer) {
       auto lk = viewer->lock();
       sim.setJointTorques(tauCommand);
@@ -161,7 +207,7 @@ int main(int argc, char** argv) {
       sim.step();
     }
 
-#ifdef LEGGED_MUJOCO_WITH_VIEWER
+#ifdef MODULAR_WITH_VIEWER
     if (viewer) {
       const auto now = std::chrono::steady_clock::now();
       if (now >= nextRenderTime) {

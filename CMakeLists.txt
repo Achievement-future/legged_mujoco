@@ -89,7 +89,6 @@ add_subdirectory(src/legged_wbc)
 add_subdirectory(src/legged_estimation)
 add_subdirectory(src/legged_controller)
 add_subdirectory(src/legged_api)
-add_subdirectory(src/example_controller)
 add_subdirectory(src/sim)
 add_subdirectory(apps)
 
